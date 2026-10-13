@@ -693,6 +693,110 @@ body.dark .toggle-container {
     background: #374151;
 }
 
+/* ==========================================================================
+   Keyboard shortcuts button + booklet (shortcuts.js, Rule.md §2.16)
+   ========================================================================== */
+/* The id outranks the global button rule's :not() chain on size only; the
+   colours stay the shared button look. */
+#shortcuts-btn {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 16px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.shortcuts-booklet {
+    text-align: left;
+    color: var(--text-color-light);
+}
+
+body.dark .shortcuts-booklet {
+    color: var(--text-color-dark);
+}
+
+.shortcuts-intro,
+.shortcuts-note {
+    font-size: 13px;
+    margin: 0 0 12px;
+}
+
+.shortcuts-group {
+    margin: 0 0 14px;
+}
+
+.shortcuts-group-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0 0 6px;
+}
+
+.shortcuts-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.shortcuts-table th {
+    text-align: left;
+    font-weight: 600;
+    border-bottom: 1px solid var(--table-border-light);
+    padding: 4px 6px;
+}
+
+.shortcuts-table td {
+    border-bottom: 1px solid var(--table-border-light);
+    padding: 5px 6px;
+    vertical-align: middle;
+}
+
+body.dark .shortcuts-table th,
+body.dark .shortcuts-table td {
+    border-bottom-color: var(--table-border-dark);
+}
+
+.shortcuts-keys {
+    white-space: nowrap;
+    width: 42%;
+}
+
+.kbd-key {
+    display: inline-block;
+    min-width: 1.6em;
+    padding: 1px 6px;
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+    background: var(--chart-grid-light);
+    border: 1px solid var(--table-border-light);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+}
+
+body.dark .kbd-key {
+    background: var(--chart-grid-dark);
+    border-color: var(--table-border-dark);
+}
+
+.shortcuts-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    margin-top: 6px;
+}
+
+@media print {
+    .shortcuts-popup .swal2-actions,
+    .shortcuts-popup .swal2-close {
+        display: none !important;
+    }
+}
+
 .toggle-button {
     width: 24px;
     height: 24px;

@@ -373,6 +373,16 @@ it: `oauth_routes._base_url()` (Google/GitHub sign-in), `account_routes._link_ba
   cannot replace a screen reader, and the statement says as much: automated
   checks are a floor, roughly a third of what matters.
 
+### 2.16 Keyboard Shortcuts (`shortcuts.js`, the ⌨️ booklet, the `/shortcuts` chat command)
+
+- **One file, both branches.** `static/script/shortcuts.js` is shared **verbatim** with `main` (its Rule.md §2.40). Each action names the control it drives and is left out of the booklet — and never fires — when that control is not in this page's markup, which is how the desktop-only rows (App Settings, the reading transport) disappear here. **Anti-pattern**: forking the file per branch; add the control to the markup instead.
+- **A shortcut is a click on the real control** (first visible, enabled copy), so it can never do what the button would refuse; a hidden control is announced as "not available right now".
+- **The keys.** Alt (⌥ Option on a Mac) + key, matched on **`event.code`** (Option+letter types symbols on a Mac; AZERTY/Vietnamese layouts move letters). `?` / Alt+/ booklet · G guide · A AI Assistant · L theme · K file search · 1–4 kinetics / point / calibrate / report. **Never** Alt+D, Alt+F, Alt+E or Firefox's menu letters F E V S B T H (`tests/test_shortcuts.py`). Ctrl/Cmd chords are ignored (AltGr = Ctrl+Alt on Windows).
+- **Shortcuts wait** while typing in a field, during IME composition, on key repeat, and while a SweetAlert2 dialog is open.
+- **WCAG 2.1.4 off switch.** `?` is a single-character shortcut, so the whole set can be switched off from the checkbox inside the booklet (`#shortcuts-enabled-toggle`). There is no App Settings here, so the preference is per-browser `localStorage` (`keyboard_shortcuts_enabled`); on `main` the same code reads/writes the user setting.
+- **Build.** `build.js` minifies every file in `static/script/`, so `dist/shortcuts.min.js` is produced on the Heroku build; `index.html` loads it next to `ai-chat.js` in both the `dist/` and the `script/` branch. The script exposes `window.OkapiShortcuts`.
+- **Discoverable three ways.** The ⌨️ button next to the theme toggle (`#shortcuts-btn`), a step in the general User Guide tour, and the AI assistant: the `keyboard_shortcuts` guide (`guide_training.json` + six overlays), `/shortcuts` in the chat, and `_HELP_DOCS["keyboard_shortcuts"]` (also added to the `get_help_topic` topic list). **Change a key → change the registry, both branches' help doc, the guide text in all seven files and this section together.**
+
 ---
 
 ## 3. Autonomous Documentation Updates

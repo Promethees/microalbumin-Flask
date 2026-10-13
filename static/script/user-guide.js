@@ -24,6 +24,7 @@ class UserGuide {
             common: [
                 this.createStep('#logo', 'Welcome to Easy OKAPI!', 'Easy OKAPI (Open-colorimeter Kinetics Analysis Platform), developed by Center for Bioscience and Biotechnology, HCMUS-VNU. Click the logo anytime to scroll to the top of the page.', { position: 'bottom', skipInteraction: true }),
                 this.createStep('#toggleContainer', 'Theme Toggle', 'Switch between light and dark modes for comfortable viewing in any environment.', { position: 'bottom' }),
+                this.createStep('#shortcuts-btn', 'Keyboard Shortcuts', 'Open the keyboard-shortcut booklet. Hold Alt (Option on a Mac) and press a key to switch modes, open the AI Assistant or this guide — or press ? at any time to see the full list. You can turn shortcuts off from the booklet.', { position: 'bottom', skipInteraction: true }),
                 this.createStep('#meas-mode-section', 'Measurement Mode', 'Select your measurement mode: "kinetics" for time-series data or "point" for single-point measurements, or "calibrate" to create standard curves.', { position: 'right', skipInteraction: true }),
                 this.createStep('#options-section', 'Options', 'Configure your preferences here. You can disable popups and filter data files by number of measurement sources.', { position: 'right', skipInteraction: true }),
                 this.createStep('#drive-section', 'Google Drive Storage', 'Connect to Google Drive to sync your data. You can push and pull data from the cloud.', { position: 'right', skipInteraction: true })

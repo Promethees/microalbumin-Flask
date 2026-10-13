@@ -880,5 +880,32 @@
       "导入校准",
       "上传标准曲线"
     ]
+  },
+  {
+    "id": "keyboard_shortcuts",
+    "steps": [
+      {
+        "target": "#shortcuts-btn",
+        "title": "键盘快捷键",
+        "description": "点击 ⌨️ 按钮（或在输入框外任意位置按 ?）打开快捷键手册。"
+      },
+      {
+        "target": "#shortcuts-booklet",
+        "title": "快捷键列表",
+        "description": "按住 Alt（Mac 上为 ⌥ Option）再按一个键：1–4 切换 kinetics / point / calibrate / report，A 打开 AI 助手，G 打开用户指南，K 搜索文件列表。在输入框中输入或有对话框打开时，快捷键暂停。"
+      },
+      {
+        "target": "#shortcuts-enabled-toggle",
+        "title": "关闭快捷键",
+        "description": "取消勾选即可关闭所有快捷键（仅限此浏览器）。"
+      }
+    ],
+    "queries": [
+      "键盘快捷键",
+      "快捷键",
+      "快捷键列表",
+      "关闭快捷键",
+      "热键"
+    ]
   }
 ]

@@ -11,6 +11,7 @@
     const SLASH_COMMANDS = [
         { cmd: '/help', desc: 'List all available slash commands', action: 'help' },
         { cmd: '/guide', desc: 'Launch a full step-by-step app walkthrough', action: 'guide', guide_id: 'app_introduction' },
+        { cmd: '/shortcuts', desc: 'Show the keyboard shortcuts', action: 'shortcuts' },
         { cmd: '/measurement', desc: 'Guide to Kinetics mode analysis', action: 'guide', guide_id: 'measurement_guide' },
         { cmd: '/kinetics', desc: 'Navigate to Kinetics (time-series) measurement mode', action: 'guide', guide_id: 'nav_kinetics_mode' },
         { cmd: '/point', desc: 'Navigate to Point (endpoint) measurement mode', action: 'guide', guide_id: 'nav_point_mode' },
@@ -662,6 +663,12 @@
                 `\`${lbl.cal_mode}\` ${ctx.cal_mode || '—'}`,
             ].join('\n');
             _addMsg('assistant', (_STATUS_HEADER[lang] || _STATUS_HEADER.en) + '\n\n' + lines);
+            return;
+        }
+
+        if (cmd.action === 'shortcuts') {
+            _addMsg('user', cmd.cmd);
+            if (window.OkapiShortcuts) window.OkapiShortcuts.open();
             return;
         }
 

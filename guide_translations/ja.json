@@ -833,5 +833,32 @@
       "検量線をアップロード",
       "校正を取り込む"
     ]
+  },
+  {
+    "id": "keyboard_shortcuts",
+    "steps": [
+      {
+        "target": "#shortcuts-btn",
+        "title": "キーボードショートカット",
+        "description": "⌨️ ボタンをクリック（または入力欄の外で ? を押す）してショートカット一覧を開きます。"
+      },
+      {
+        "target": "#shortcuts-booklet",
+        "title": "ショートカット一覧",
+        "description": "Alt（Mac では ⌥ Option）を押しながらキーを押します。1–4 で kinetics / point / calibrate / report を切り替え、A で AI アシスタント、G でユーザーガイド、K でファイル一覧を検索。入力欄に入力中やダイアログ表示中はショートカットは待機します。"
+      },
+      {
+        "target": "#shortcuts-enabled-toggle",
+        "title": "ショートカットを無効にする",
+        "description": "このチェックを外すとすべてのショートカットが無効になります（このブラウザのみ）。"
+      }
+    ],
+    "queries": [
+      "キーボードショートカット",
+      "ショートカットキー",
+      "ショートカット一覧",
+      "ショートカットを無効",
+      "ホットキー"
+    ]
   }
 ]

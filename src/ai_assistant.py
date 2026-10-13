@@ -946,6 +946,7 @@ TOOLS = [
                             "measurement_modes", "kinetics_analysis", "standard_curve",
                             "calibration", "csv_format", "regression",
                             "reports", "file_operations", "google_drive", "upload_files",
+                            "keyboard_shortcuts",
                         ],
                     }
                 },
@@ -1121,6 +1122,15 @@ _HELP_DOCS = {
         "• Upload JSON — click 'Upload JSON' in the Calibration section to import a standard-curve coefficient file\n"
         "• Files are added to the respective lists and available for immediate selection\n"
         "• Alternatively, use Google Drive sync to pull files from the cloud"
+    ),
+    "keyboard_shortcuts": (
+        "Keyboard shortcuts (hold Alt — ⌥ Option on a Mac — and press a key):\n"
+        "• ? or Alt+/ — open the shortcut booklet (the ⌨️ button next to the theme toggle, #shortcuts-btn)\n"
+        "• Alt+1 / 2 / 3 / 4 — kinetics / point / calibrate / report mode\n"
+        "• Alt+A — AI Assistant · Alt+G — User Guide · Alt+L — theme · Alt+K — search the file list\n"
+        "Shortcuts do nothing while typing in a field or while a dialog is open; Esc closes a dialog. "
+        "Turn them all off with the checkbox in the booklet (remembered per browser). "
+        "Chat command: /shortcuts."
     ),
 }
 

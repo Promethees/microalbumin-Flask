@@ -119,6 +119,10 @@
                     aria-label="{{ t('a11y.theme_cycle') }}" data-hint="{{ t('hint.theme_toggle') }}">
                     <span class="toggle-button" id="toggleButton" aria-hidden="true"></span>
                 </button>
+                {# Opens the keyboard-shortcut booklet (shortcuts.js, Rule.md §2.16). #}
+                <button type="button" id="shortcuts-btn" data-hint="{{ t('hint.shortcuts') }}"
+                    aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">⌨️</span><span
+                        class="sr-only">{{ t('shortcuts.title') }}</span></button>
             </header>
             <aside id="top-left-scrollable" aria-label="{{ t('a11y.settings_rail') }}">
                 <div class="section" style="position: static;" id="meas-mode-section">
@@ -1086,6 +1090,7 @@
     <script src="{{ url_for('static', filename='dist/user-guide.min.js') }}"></script>
     <script src="{{ url_for('static', filename='dist/report.min.js') }}"></script>
     <script src="{{ url_for('static', filename='dist/ai-chat.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='dist/shortcuts.min.js') }}"></script>
     <script src="{{ url_for('static', filename='dist/community.min.js') }}"></script>
     {% else %}
     <script src="{{ url_for('static', filename='script/tooltip.js') }}"></script>
@@ -1101,6 +1106,7 @@
     <script src="{{ url_for('static', filename='script/user-guide.js') }}"></script>
     <script src="{{ url_for('static', filename='script/report.js') }}"></script>
     <script src="{{ url_for('static', filename='script/ai-chat.js') }}"></script>
+    <script src="{{ url_for('static', filename='script/shortcuts.js') }}"></script>
     <script src="{{ url_for('static', filename='script/community.js') }}"></script>
     {% endif %}
 </body>

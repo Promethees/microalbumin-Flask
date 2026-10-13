@@ -1608,6 +1608,50 @@
           "skipInteraction": false
         }
       ]
+    },
+    {
+      "id": "keyboard_shortcuts",
+      "queries": [
+        "keyboard shortcuts",
+        "keyboard shortcut",
+        "shortcut keys",
+        "hotkeys",
+        "hot keys",
+        "key bindings",
+        "keyboard commands",
+        "show the shortcuts",
+        "list of shortcuts",
+        "turn off keyboard shortcuts",
+        "disable shortcuts",
+        "use the app with the keyboard"
+      ],
+      "conditions": {},
+      "steps": [
+        {
+          "target": "#shortcuts-btn",
+          "awaitSwalOpen": true,
+          "title": "Keyboard Shortcuts",
+          "description": "Click the ⌨️ button (or press ? anywhere outside a text field) to open the keyboard-shortcut booklet.",
+          "position": "bottom",
+          "skipInteraction": true
+        },
+        {
+          "target": "#shortcuts-booklet",
+          "dialogStep": true,
+          "title": "The Shortcut List",
+          "description": "Hold Alt (⌥ Option on a Mac) and press a key: 1–4 switch kinetics / point / calibrate / report, A opens the AI Assistant, G the User Guide, K searches the file list. Shortcuts wait while you type in a field or a dialog is open.",
+          "position": "left",
+          "skipInteraction": true
+        },
+        {
+          "target": "#shortcuts-enabled-toggle",
+          "dialogStep": true,
+          "title": "Turn Shortcuts Off",
+          "description": "Untick this to switch every shortcut off in this browser.",
+          "position": "top",
+          "skipInteraction": true
+        }
+      ]
     }
   ]
 }
