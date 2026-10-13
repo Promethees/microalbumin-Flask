@@ -75,6 +75,10 @@ DEFAULTS = {
     # default; off leaves the timer widget and the floating transport as the only
     # live-state indicators, which is the previous behaviour.
     "session_strip_enabled": True,
+    # Alt+key shortcuts and the `?` booklet key (static/script/shortcuts.js,
+    # Rule.md 2.40). On by default; off silences every shortcut, which WCAG
+    # 2.1.4 requires because `?` is a single-character shortcut.
+    "keyboard_shortcuts_enabled": True,
     # The virtual controller panel: the device's own keypad, worked from the app
     # while no reading session is running (Rule.md 2.35). On by default, but the
     # panel starts collapsed and only opens the serial port once expanded — so a
@@ -256,6 +260,7 @@ def save(updates: dict) -> bool:
                      "default_inf_timeout", "merge_directory_picker",
                      "disable_popups", "ai_feedback_enabled",
                      "live_stream_enabled", "session_strip_enabled",
+                     "keyboard_shortcuts_enabled",
                      "device_control_enabled", "device_link_enabled",
                      "music_enabled", "music_shuffle"):
         if bool_key in updates:

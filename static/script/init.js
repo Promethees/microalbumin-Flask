@@ -663,6 +663,7 @@ const SETTINGS_DEFAULTS = {
     reading_start_timeout_sec: 60,
     live_stream_enabled: true,
     session_strip_enabled: true,
+    keyboard_shortcuts_enabled: true,
     device_control_enabled: true,
     device_link_enabled: true,
     device_state_poll_ms: 1500,
@@ -736,6 +737,7 @@ function _buildSettingsHTML(s, folders, aiStats) {
                 `<option value="instrument" ${(s.ui_style||'instrument')==='instrument'?'selected':''}>${t('settings.ui_style.instrument', 'Instrument')}</option>
                  <option value="classic"    ${s.ui_style==='classic'?'selected':''}>${t('settings.ui_style.classic', 'Classic')}</option>`))}
             ${rowCheck(t('settings.disable_popups', 'Disable popups'), 'swal-disable-popups', s.disable_popups)}
+            ${rowCheck(t('settings.keyboard_shortcuts', 'Enable keyboard shortcuts (Alt + key, ?)'), 'swal-keyboard-shortcuts', s.keyboard_shortcuts_enabled !== false)}
             ${row(t('settings.time_format', 'Date / time format'), t('settings.time_format.help', 'Used for file modified-date tags'), sel('swal-time-format',
                 `<option value="iso"       ${(s.time_tag_format||'iso')==='iso'?'selected':''}>YYYY-MM-DD HH:MM</option>
                  <option value="iso_sec"   ${s.time_tag_format==='iso_sec'?'selected':''}>YYYY-MM-DD HH:MM:SS</option>
@@ -955,6 +957,7 @@ function _readSettingsForm() {
         device_state_poll_ms: parseInt(document.getElementById('swal-device-poll').value, 10) || 1500,
         merge_directory_picker: document.getElementById('swal-merge-picker').checked,
         disable_popups: document.getElementById('swal-disable-popups').checked,
+        keyboard_shortcuts_enabled: document.getElementById('swal-keyboard-shortcuts').checked,
         ai_feedback_enabled: document.getElementById('swal-ai-feedback-enabled').checked,
         music_enabled: document.getElementById('swal-music-enabled').checked,
         chart_line_width: parseInt(document.getElementById('swal-chart-line-width').value, 10) || 2,
@@ -1014,6 +1017,7 @@ function _fillSettingsForm(s) {
     document.getElementById('swal-device-poll').value = s.device_state_poll_ms ?? 1500;
     document.getElementById('swal-merge-picker').checked = !!s.merge_directory_picker;
     document.getElementById('swal-disable-popups').checked = !!s.disable_popups;
+    document.getElementById('swal-keyboard-shortcuts').checked = s.keyboard_shortcuts_enabled !== false;
     document.getElementById('swal-ai-feedback-enabled').checked = s.ai_feedback_enabled !== false;
     document.getElementById('swal-music-enabled').checked = s.music_enabled === true;
     document.getElementById('swal-chart-line-width').value = s.chart_line_width ?? 2;

@@ -314,6 +314,11 @@
                     data-hint="App Settings" aria-haspopup="dialog" aria-expanded="false"><span
                         aria-hidden="true">⚙️</span><span class="sr-only" data-i18n="hint.app_settings">App
                         Settings</span></button>
+                {# Opens the keyboard-shortcut booklet (shortcuts.js, Rule.md §2.40). #}
+                <button type="button" id="shortcuts-btn" class="settings-btn" data-i18n-hint="hint.shortcuts"
+                    data-hint="Keyboard shortcuts (?)" aria-haspopup="dialog" aria-expanded="false"><span
+                        aria-hidden="true">⌨️</span><span class="sr-only" data-i18n="shortcuts.title">Keyboard
+                        shortcuts</span></button>
             </header>
             <aside id="top-left-scrollable" aria-label="Settings and data sources">
                 <div class="section hidden" style="position: static;" id="meas-mode-section">
@@ -1472,6 +1477,7 @@
         <script src="{{ url_for('static', filename='script/user-guide.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/report.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/ai-chat.js') }}?v={{ STATIC_VERSION }}"></script>
+        <script src="{{ url_for('static', filename='script/shortcuts.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/music.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/bug-report.js') }}?v={{ STATIC_VERSION }}"></script>
         {% if demo_prompt_pending %}

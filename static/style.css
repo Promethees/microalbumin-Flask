@@ -926,6 +926,91 @@ body.dark .settings-btn:hover {
 }
 
 /* ==========================================================================
+   Keyboard shortcuts booklet (shortcuts.js, Rule.md §2.40)
+   ========================================================================== */
+.shortcuts-booklet {
+    text-align: left;
+    font-family: var(--font-ui);
+    color: var(--ink);
+}
+
+.shortcuts-intro,
+.shortcuts-note {
+    color: var(--ink-muted);
+    font-size: 13px;
+    margin: 0 0 12px;
+}
+
+.shortcuts-group {
+    margin: 0 0 14px;
+}
+
+.shortcuts-group-title {
+    font-family: var(--font-label);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    margin: 0 0 6px;
+}
+
+.shortcuts-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.shortcuts-table th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--ink-dim);
+    border-bottom: 1px solid var(--hairline);
+    padding: 4px 6px;
+}
+
+.shortcuts-table td {
+    border-bottom: 1px solid var(--hairline-soft);
+    padding: 5px 6px;
+    vertical-align: middle;
+}
+
+.shortcuts-keys {
+    white-space: nowrap;
+    width: 42%;
+}
+
+.kbd-key {
+    display: inline-block;
+    min-width: 1.6em;
+    padding: 1px 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+    color: var(--ink);
+    background: var(--well);
+    border: 1px solid var(--hairline);
+    border-bottom-width: 2px;
+    border-radius: var(--r-press);
+}
+
+.shortcuts-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    margin-top: 6px;
+}
+
+@media print {
+    .shortcuts-popup .swal2-actions,
+    .shortcuts-popup .swal2-close {
+        display: none !important;
+    }
+}
+
+/* ==========================================================================
    Initial Prompt & Welcome Screen
    ========================================================================== */
 

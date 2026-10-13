@@ -1542,5 +1542,32 @@
       "ghi một turn",
       "đo từng turn"
     ]
+  },
+  {
+    "id": "keyboard_shortcuts",
+    "steps": [
+      {
+        "target": "#shortcuts-btn",
+        "title": "Phím tắt",
+        "description": "Nhấp nút ⌨️ (hoặc nhấn ? ở bất kỳ đâu ngoài ô nhập) để mở bảng phím tắt."
+      },
+      {
+        "target": "#shortcuts-booklet",
+        "title": "Danh sách phím tắt",
+        "description": "Giữ Alt (⌥ Option trên Mac) rồi nhấn một phím: 1–4 chuyển kinetics / point / calibrate / report, A mở Trợ lý AI, G mở Hướng dẫn, K tìm trong danh sách tệp, còn R / X / P / M để bắt đầu, dừng, tạm dừng và đo ngay khi đọc dữ liệu. Phím tắt tạm nghỉ khi bạn đang gõ trong ô nhập hoặc có hộp thoại mở."
+      },
+      {
+        "target": "#shortcuts-enabled-toggle",
+        "title": "Tắt phím tắt",
+        "description": "Bỏ chọn ô này để tắt toàn bộ phím tắt (cũng có trong Cài đặt ứng dụng → Chung)."
+      }
+    ],
+    "queries": [
+      "phím tắt",
+      "tổ hợp phím",
+      "danh sách phím tắt",
+      "tắt phím tắt",
+      "dùng bàn phím"
+    ]
   }
 ]

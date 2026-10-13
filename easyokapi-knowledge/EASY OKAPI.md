@@ -149,7 +149,7 @@ The palette is derived from the **assay**, not from light: `--accent` is bromoph
 
 **Session strip** — `#session-strip` in `index.html`, drawn by `drawSessionStrip()` in `cdc-logging.js`: a fixed 64px chart-recorder trace of the run in progress (one polyline per source, same ramp), plus a `Recording`/`Paused` state readout, the session clock, the countdown to the next reading, and either the latest value (single source) or the row count. It reads the stream's pushed rows (`liveStripSource()`) while SSE carries the run and `AppState.responseData` on the polling fallback, so it issues no requests of its own; it is revealed on the first landed row and torn down with the session timer, and greys/freezes when the run is paused. It **replaces** the top-right `#session-timer` widget, which `onNewDataPoint` now mounts only when the strip is off — `tickSessionTimer()` computes the clocks once and writes both readouts, so there is still one clock. The countdown field hides itself when there is no interval (manual point mode). Setting: `session_strip_enabled` (default on).
 
-### 2.4 Frontend (`static/script/` — 21 JS files)
+### 2.4 Frontend (`static/script/` — 22 JS files)
 
 | File | Responsibility |
 |---|---|
@@ -174,6 +174,7 @@ The palette is derived from the **assay**, not from light: `--accent` is bromoph
 | `ai-chat.js` | Floating AI chat widget: panel toggle, multilingual language selector, settings panel, model download progress, conversation history, edit-and-resend on user messages, new-conversation button, 👍/👎 answer feedback |
 | `music.js` | Floating background-music widget (bottom-left 🎧). Two sources: **Radio** (free listener-supported stations, `<audio>` straight to the broadcaster) and **YouTube** (queue of pasted links played by the IFrame player, visible video pane). Play/stop, prev/next, volume, repeat off/one/all, shuffle, queue add/remove/clear, online-only mount/unmount. Flask serves metadata only — no audio passes through the app |
 | `bug-report.js` | "Report a Bug" button (left column, below Options): SweetAlert flow — (1) attach logs? (2) pick up to 5 `log/events/` files (`/list_event_log_files`), (3) name the zip. `POST /download_event_logs` bundles the chosen files and downloads the zip to the machine, then a `mailto:` draft to `state.MAINTAINER_EMAIL` opens with an instruction to attach that downloaded zip manually (mailto: cannot pre-attach files). "No, just email" opens a plain `mailto:` with no attachment. |
+| `shortcuts.js` | Keyboard shortcuts + the ⌨️ booklet (`#shortcuts-btn`, `?`). Alt+key matched on `event.code`; each action clicks its real control and is omitted when the control is absent (shared verbatim with `online`). Off switch `keyboard_shortcuts_enabled`. `window.OkapiShortcuts` (`open`, `isEnabled`, `setEnabled`, `list`) — used by the `/shortcuts` chat command. Rule.md §2.40 |
 
 ### 2.5 Templates (`templates/`)
 
@@ -391,7 +392,7 @@ microalbumin-Flask/
 │   ├── style.css                # design tokens + all UI styling (incl. the generated classic layer)
 │   ├── fonts/                   # self-hosted type: plex.css (instrument) + classic.css (classic)
 │   ├── vendor/                  # third-party JS/CSS vendored by tools/fetch_vendor.py
-│   └── script/                  # 21 files
+│   └── script/                  # 22 files
 │       ├── event-tracker.js    # logEvent() → /event_log; loaded first
 │       ├── short-hands.js      # DOM helpers + screen-reader announce()/announceAlert()
 │       ├── a11y.js             # Chart data tables, sortable headers, scrollable regions (§2.36)
@@ -411,6 +412,7 @@ microalbumin-Flask/
 │       ├── report.js           # Report generation + subject CRUD
 │       ├── user-guide.js       # Interactive user guide
 │       ├── ai-chat.js          # Floating AI chat widget
+│       ├── shortcuts.js          # Alt+key shortcuts + ⌨️ booklet (§2.40)
 │       ├── music.js            # Floating music widget: radio + YouTube queue (online-only)
 │       └── bug-report.js       # Log-bundle + mailto bug report flow
 ├── templates/

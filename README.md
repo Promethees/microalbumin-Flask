@@ -174,6 +174,7 @@ export.
 | | |
 |---|---|
 | **AI assistant** | Groq-backed chat widget with an interactive spotlight user guide |
+| **Keyboard shortcuts** | Hold Alt (⌥ Option on a Mac) + a key — 1–4 switch modes, R / X / P / M start, stop, pause and measure a reading. Press `?` or the ⌨️ button for the full list; switch them off in App Settings → General |
 | **7 languages** | English, Tiếng Việt, 中文, Français, 日本語, Русский, 한국어 |
 | **Two interface styles** | `instrument` (default) and `classic` |
 | **Accessibility** | WCAG 2.2 Level AA — a published conformance claim |

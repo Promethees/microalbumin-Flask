@@ -1006,7 +1006,7 @@ TOOLS = [
                         "description": (
                             "One of: measurement_modes, kinetics_analysis, standard_curve, "
                             "calibration, csv_format, hardware_setup, regression, reports, "
-                            "file_operations — or 'overview' for a general summary of the app."
+                            "file_operations, keyboard_shortcuts — or 'overview' for a general summary of the app."
                         ),
                     }
                 },
@@ -1178,6 +1178,16 @@ _HELP_DOCS = {
         "• Remove columns — delete Value columns from CSV\n"
         "• Export — save calibration results to new CSV/JSON\n"
         "Data files live in subfolders of the data root; subfolders can be created, renamed, and deleted from the file panel."
+    ),
+    "keyboard_shortcuts": (
+        "Keyboard shortcuts (hold Alt — ⌥ Option on a Mac — and press a key):\n"
+        "• ? or Alt+/ — open the shortcut booklet (the ⌨️ button next to the ⚙️ gear, #shortcuts-btn)\n"
+        "• Alt+1 / 2 / 3 / 4 — kinetics / point / calibrate / report mode\n"
+        "• Alt+A — AI Assistant · Alt+G — User Guide · Alt+, — App Settings · Alt+L — theme · Alt+K — search the file list\n"
+        "• Alt+R start · Alt+X stop · Alt+P pause/resume · Alt+M Measure now (colorimeter reading)\n"
+        "Shortcuts do nothing while typing in a field or while a dialog is open; Esc closes a dialog. "
+        "Turn them all off in the booklet or App Settings → General (keyboard_shortcuts_enabled). "
+        "Chat command: /shortcuts."
     ),
 }
 

@@ -11,6 +11,7 @@
     const SLASH_COMMANDS = [
         { cmd: '/help', desc: 'List all available slash commands', action: 'help' },
         { cmd: '/guide', desc: 'Launch a full step-by-step app walkthrough', action: 'guide', guide_id: 'app_introduction' },
+        { cmd: '/shortcuts', desc: 'Show the keyboard shortcuts', action: 'shortcuts' },
         { cmd: '/measurement', desc: 'Guide to Kinetics mode and the Reading Colorimeter Data console', action: 'guide', guide_id: 'measurement_guide' },
         { cmd: '/calibrate', desc: 'Create a calibration standard curve (full workflow)', action: 'guide', guide_id: 'create_calibration_curve_workflow' },
         { cmd: '/concentration', desc: 'Calculate sample concentration from calibration data', action: 'concentration' },
@@ -1197,6 +1198,12 @@
                 `\`${lbl.cal_mode}\` ${ctx.cal_mode || '—'}`,
             ].join('\n');
             _addMsg('assistant', (_STATUS_HEADER[lang] || _STATUS_HEADER.en) + '\n\n' + lines);
+            return;
+        }
+
+        if (cmd.action === 'shortcuts') {
+            _addMsg('user', cmd.cmd);
+            if (window.OkapiShortcuts) window.OkapiShortcuts.open();
             return;
         }
 

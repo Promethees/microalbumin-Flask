@@ -536,6 +536,20 @@ class TestSessionStripSetting:
         assert user_settings.load()["session_strip_enabled"] is expected
 
 
+class TestKeyboardShortcutsSetting:
+    """`keyboard_shortcuts_enabled` is the WCAG 2.1.4 off switch for shortcuts.js."""
+
+    def test_defaults_on(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        assert user_settings.load()["keyboard_shortcuts_enabled"] is True
+
+    @pytest.mark.parametrize("value,expected", [(False, False), (True, True), (0, False), (1, True)])
+    def test_coerced_to_bool(self, tmp_path, monkeypatch, value, expected):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"keyboard_shortcuts_enabled": value})
+        assert user_settings.load()["keyboard_shortcuts_enabled"] is expected
+
+
 class TestBulkLineStyleSettings:
     """The "Line styles" panel writes these four; they apply to every series."""
 

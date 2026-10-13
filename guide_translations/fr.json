@@ -1546,5 +1546,32 @@
       "enregistrer un turn",
       "mesure à la demande"
     ]
+  },
+  {
+    "id": "keyboard_shortcuts",
+    "steps": [
+      {
+        "target": "#shortcuts-btn",
+        "title": "Raccourcis clavier",
+        "description": "Cliquez sur le bouton ⌨️ (ou appuyez sur ? hors d’un champ de saisie) pour ouvrir le livret des raccourcis."
+      },
+      {
+        "target": "#shortcuts-booklet",
+        "title": "La liste des raccourcis",
+        "description": "Maintenez Alt (⌥ Option sur Mac) et appuyez sur une touche : 1–4 passent en kinetics / point / calibrate / report, A ouvre l’assistant IA, G le guide, K recherche dans la liste des fichiers, et R / X / P / M démarrent, arrêtent, mettent en pause une lecture ou mesurent maintenant. Les raccourcis attendent pendant la saisie dans un champ ou quand une boîte de dialogue est ouverte."
+      },
+      {
+        "target": "#shortcuts-enabled-toggle",
+        "title": "Désactiver les raccourcis",
+        "description": "Décochez cette case pour désactiver tous les raccourcis (le même interrupteur se trouve dans Paramètres → Général)."
+      }
+    ],
+    "queries": [
+      "raccourcis clavier",
+      "raccourci clavier",
+      "liste des raccourcis",
+      "désactiver les raccourcis",
+      "touches de raccourci"
+    ]
   }
 ]
