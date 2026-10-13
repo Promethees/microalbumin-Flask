@@ -44,6 +44,13 @@ REAP_INTERVAL = 5.0
 # reallocate, which is the slowest thing a button press can trigger.
 REPLY_TIMEOUT = 3.0
 
+# AUTORANGE is the one command that measures for seconds before it answers: two
+# integration periods of settling and a couple of reads per gain/time setting
+# tried, a few settings per sensor, and one sensor after another on the
+# multi-channel build. ~8 s per sensor at worst on the TSL2591 (600 ms windows),
+# four sensors on the widest build; this is that with room to spare.
+AUTORANGE_TIMEOUT = 45.0
+
 # A command that changes a screen (MENU:, CONC:, TIMING:) is *queued* by the
 # firmware and applied from its main loop, because building or repainting a
 # screen from inside the serial handler runs three frames deeper than a keypad
@@ -210,7 +217,7 @@ class DeviceLink:
             return self._serial is not None and self._serial.is_open
 
     # ── command exchange ────────────────────────────────────────────────
-    def _exchange_locked(self, command, matches):
+    def _exchange_locked(self, command, matches, timeout=REPLY_TIMEOUT):
         """Send `command` and return the first reply `matches` accepts.
 
         Lines that are not a reply to this command are dropped: the device is
@@ -222,26 +229,30 @@ class DeviceLink:
         self._reader.buffer = b""
         self._serial.write(f"{command}\n".encode("utf-8"))
         self._serial.flush()
-        deadline = time.time() + REPLY_TIMEOUT
+        deadline = time.time() + timeout
         while time.time() < deadline:
             for line in self._reader.read_lines():
                 if line and matches(line):
                     return line
         raise DeviceLinkError(f"No reply to {command} from the device")
 
-    def command(self, command, matches):
+    def command(self, command, matches, timeout=REPLY_TIMEOUT, retry=True):
         """Run one command, reconnecting once if the port has gone away.
 
         A device that was unplugged and plugged back in leaves a handle that
         writes without error and never answers, so a single retry on a fresh
         connection is the difference between "reconnect the device" and a
         controller that stays dead until the app restarts.
+
+        retry=False is for a command that must not run twice — one that was
+        merely slow would otherwise be sent again into a device still busy with
+        the first (see auto_range).
         """
         with self._lock:
-            for attempt in (0, 1):
+            for attempt in ((0, 1) if retry else (1,)):
                 try:
                     self._open_locked()
-                    reply = self._exchange_locked(command, matches)
+                    reply = self._exchange_locked(command, matches, timeout)
                 except DeviceLinkError:
                     self._close_locked()
                     if attempt:
@@ -478,6 +489,46 @@ class DeviceLink:
         if not settings:
             raise DeviceLinkError("The device sent no sensor settings")
         return settings
+
+    def auto_range(self):
+        """Have the device pick its gain and integration time now (AUTORANGE).
+
+        The device ranges on whatever is in the holder — the blank, normally —
+        and then takes a fresh blank there; which sensors it ranges is the
+        build's call (the selected one, every channel, the 180°). Answers
+        {"fill": [share of full scale per sensor], "on": [which sensors]}; "on"
+        is empty on the single-sensor builds, which have only the one.
+
+        The link is woken with a STATE? first, which is the command that gets
+        the reconnect-once retry. AUTORANGE itself is sent once and waited on
+        for AUTORANGE_TIMEOUT: a retry after a slow answer would start a second
+        pass on a device still running the first.
+        """
+        self.state()
+        reply = self.command(
+            "AUTORANGE",
+            lambda line: line.startswith("ACK_AUTORANGE") or line.startswith("ERR_AUTORANGE")
+            or line == "ERR_UNKNOWN",
+            timeout=AUTORANGE_TIMEOUT, retry=False)
+        if reply == "ERR_UNKNOWN":
+            raise DeviceLinkError("This device's firmware cannot auto range")
+        if reply.startswith("ERR_AUTORANGE"):
+            # The device names the cause ("too bright", "channel 2 too bright",
+            # "busy"), which is what tells the operator what to change.
+            detail = reply[len("ERR_AUTORANGE"):].strip()
+            raise DeviceLinkError(detail or "The device could not auto range")
+        result = {"fill": [], "on": []}
+        for pair in reply[len("ACK_AUTORANGE"):].strip().split(";"):
+            key, _, value = pair.partition("=")
+            key = key.strip()
+            if key == "fill":
+                try:
+                    result["fill"] = [float(part) for part in value.split(",") if part]
+                except ValueError:
+                    raise DeviceLinkError("The device sent an auto range it could not be read from")
+            elif key == "on":
+                result["on"] = [part.strip() for part in value.split(",") if part.strip()]
+        return result
 
     # ── raw count calibration ───────────────────────────────────────────
     # One multiplier per sensing element, in the order configuration.json holds

@@ -535,6 +535,29 @@ def device_sensor_settings_save():
     return _save_setting_response(device_config.write_sensor_settings, settings)
 
 
+@hardware_bp.route('/device/sensor-settings/auto', methods=['POST'])
+def device_sensor_settings_auto():
+    """Have the device pick its own gain and integration time (AUTORANGE).
+
+    It ranges on what is in the holder — the operator's blank — and re-blanks
+    there, so the reading lands near three quarters of full scale and every
+    sample below it. Runtime only, like a keypad change:
+    /device/sensor-settings/save is what keeps the result.
+    No body, so no @validate_json — the same as the save beside it.
+    """
+    if _session_is_running():
+        return _controller_busy_response()
+    try:
+        result = device_link.link.auto_range()
+    except device_link.DeviceLinkError as e:
+        return jsonify({'status': 'failure', 'message': str(e)}), 502
+    # No follow-up SENSCFG? / STATE? here: straight after the ACK the device is
+    # taking its blank — 2.5 s a sensor, 10 s on four channels — and would not
+    # answer inside REPLY_TIMEOUT. The panel's poll picks the new settings up
+    # once it is done, from the gains/itimes every STATE carries.
+    return jsonify({'status': 'success', 'fill': result['fill'], 'on': result['on']})
+
+
 @hardware_bp.route('/device/config/saved', methods=['GET'])
 def device_config_saved():
     """What the drive's configuration.json holds for the settings the panel saves.

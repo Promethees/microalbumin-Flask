@@ -984,10 +984,11 @@ function saveDeviceUvChannel() {
 }
 
 // ── the sensors' gain and integration time ──────────────────────────────────
-// Read-only here. Gain and integration time are dialled in on the device's Raw
-// Count screen — the panel's own keypad presses those keys — and what the host
-// adds is the one thing the device cannot do for itself: make the change outlive
-// a power cycle, by writing configuration.json on the CIRCUITPY drive.
+// Never set from here. Gain and integration time are dialled in on the device's
+// Raw Count screen — the panel's own keypad presses those keys — or picked by
+// the device itself on Auto (AUTORANGE, below). What the host adds is the one
+// thing the device cannot do for itself: make the result outlive a power cycle,
+// by writing configuration.json on the CIRCUITPY drive.
 //
 // The KEYS differ per build (`gain`/`integration_time`, `gain_sensor_90`,
 // `gain_sensor_<channel>`), so they come from the device (SENSCFG?) and are
@@ -1024,6 +1025,12 @@ function deviceSupportsSensorConfig(state) {
     return (state.caps || []).indexOf('senscfg') !== -1;
 }
 
+function deviceSupportsAutoRange(state) {
+    return (state.caps || []).indexOf('autorange') !== -1;
+}
+
+let deviceAutoRangePending = false;
+
 function renderDeviceSensorConfig(state) {
     const panel = document.getElementById('devctl-sensorcfg');
     if (!panel) return;
@@ -1032,6 +1039,14 @@ function renderDeviceSensorConfig(state) {
         return;
     }
     panel.classList.remove('hidden');
+
+    // Before the cache check below: Auto does not depend on the keyed settings,
+    // and has to be there on the first frame rather than after a SENSCFG? trip.
+    const auto = document.getElementById('devctl-sensorcfg-auto');
+    if (auto) {
+        auto.classList.toggle('hidden', !deviceSupportsAutoRange(state));
+        auto.disabled = deviceAutoRangePending;
+    }
 
     const signature = deviceSensorSignature(state);
     if (deviceSensorCfg === null || deviceSensorCfgSeen !== signature) {
@@ -1115,6 +1130,76 @@ function saveDeviceSensorSettings() {
     forgetDeviceSensorConfig();
     saveDeviceSetting('/device/sensor-settings/save', 'devctl-sensorcfg-save',
         t('devctl.sensorcfg_save_failed', 'The settings could not be saved to the device'));
+}
+
+// Auto: the device ranges on what is in the holder and re-blanks there.
+//
+// The firmware does the work and decides which sensors it covers (the
+// selected one, every channel, the 180°); this only asks, waits — seconds, not
+// a poll period — and says what came of it. The new settings arrive on the next
+// poll's gains/itimes like a keypad change does, which is also what re-reads
+// the keyed settings and lights Save.
+async function autoRangeDevice() {
+    if (deviceAutoRangePending) return;
+    deviceAutoRangePending = true;
+    $disabled('devctl-sensorcfg-auto', true);
+    showAutoRangeResult(t('devctl.sensorcfg_auto_running',
+        'Auto ranging on what is in the holder…'), false);
+    try {
+        const res = await fetch('/device/sensor-settings/auto', { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'success') {
+            forgetDeviceSensorConfig();
+            const fills = data.fill || [];
+            const dim = fills.some(fill => fill < AUTO_RANGE_DIM_FILL);
+            showAutoRangeResult(describeAutoRange(fills, data.on || []), dim);
+            return;
+        }
+        showAutoRangeResult('', false);
+        if (res.status === 409) {
+            setDeviceControlStatus('busy', t('devctl.busy',
+                'Unavailable while a reading session is running'));
+        } else {
+            showDeviceControlError(data.message || t('devctl.sensorcfg_auto_failed',
+                'The device could not auto range'));
+        }
+    } catch (err) {
+        showAutoRangeResult('', false);
+        showDeviceControlError(t('devctl.offline', 'No colorimeter found'));
+    } finally {
+        deviceAutoRangePending = false;
+        $disabled('devctl-sensorcfg-auto', false);
+    }
+}
+
+// Under this share of full scale even the chosen (most sensitive that fits)
+// setting leaves most of the ADC unused — the light, not the range, is the
+// problem, and the operator is the one who can fix it.
+const AUTO_RANGE_DIM_FILL = 0.1;
+
+// "74%" on the single-sensor build; "180: 74%", "UVA: 50%", or
+// "0: 74% · 2: 71%" where the device names what it ranged (the "on" list).
+function describeAutoRange(fills, on) {
+    const parts = fills.map((fill, i) => {
+        const pct = `${Math.round(fill * 100)}%`;
+        return on[i] ? `${on[i]}: ${pct}` : pct;
+    });
+    let text = t('devctl.sensorcfg_auto_done',
+        'Ranged at {fill} of full scale and re-blanked there. Save to device to keep it.')
+        .replace('{fill}', parts.join(' \u00b7 ') || '\u2014');
+    if (fills.some(fill => fill < AUTO_RANGE_DIM_FILL)) {
+        text += ' ' + t('devctl.sensorcfg_auto_dim',
+            'The light is dim even at the most sensitive setting — check the LED and the cuvette.');
+    }
+    return text;
+}
+
+function showAutoRangeResult(text, warn) {
+    const note = document.getElementById('devctl-sensorcfg-auto-result');
+    if (!note) return;
+    note.textContent = text;
+    note.classList.toggle('hidden', !text);
+    note.classList.toggle('devctl-caveat--warn', !!warn);
 }
 
 function readDeviceChannelBoxes() {

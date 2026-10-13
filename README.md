@@ -117,6 +117,11 @@ device's menu, concentration and timing screens, and can set active multiplexer
 channels. Available only while no reading session is running (the serial port has
 exactly one owner).
 
+**Auto** (in *Sensor settings*) lets the device pick its own gain and integration
+time: put the blank in the holder, press Auto, and the device chooses the most
+sensitive setting that keeps the blank under 75% of full scale, then re-blanks.
+Needs firmware with the `autorange` capability; **Save to device** keeps the result.
+
 ### Browsing and file management
 
 Browse the data folder, select a CSV to visualise, and copy / move / rename /

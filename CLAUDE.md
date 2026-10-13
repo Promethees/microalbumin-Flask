@@ -158,7 +158,9 @@ devtools/                  ← DEV ONLY: the --monitor performance monitor; neve
   `CONC:`, `TIMING:`, `UVCHAN:`) are queued and applied from the firmware's main
   loop. The UV build's spectral channel is picked, not cycled (`UVCHAN?` /
   `UVCHAN:`, capability `uvchanset`). Channel changes are runtime-only unless
-  written to CIRCUITPY via `device_config.py`. **§2.35**
+  written to CIRCUITPY via `device_config.py`. **Auto range** (`AUTORANGE`, cap `autorange`):
+  one-shot, device ranges gain × itime on the blank in the holder (≤ 75 % full scale) and
+  re-blanks; sent once with a 45 s budget, never retried, never mid-session. **§2.35**
 
 **Design**
 - **Tokens first.** Every colour/font/radius/shadow comes from the token block at the

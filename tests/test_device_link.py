@@ -86,9 +86,11 @@ class FakeLink(device_link.DeviceLink):
         super().__init__()
         self.replies = list(replies)
         self.sent = []
+        self.options = []
 
-    def command(self, command, matches):
+    def command(self, command, matches, **options):
         self.sent.append(command)
+        self.options.append(options)
         if not self.replies:
             raise device_link.DeviceLinkError("no reply")
         return self.replies.pop(0)
@@ -611,6 +613,19 @@ def test_command_retries_once_on_a_dead_port():
     assert len(calls) == 2
 
 
+def test_command_without_retry_sends_once():
+    """AUTORANGE must not be re-sent after a slow answer: the device would start
+    a second pass while still running the first."""
+    link = device_link.DeviceLink()
+    with patch.object(link, '_open_locked'), \
+         patch.object(link, '_exchange_locked',
+                      side_effect=device_link.DeviceLinkError('slow')) as exchange:
+        with pytest.raises(device_link.DeviceLinkError):
+            link.command('AUTORANGE', lambda line: True, timeout=45.0, retry=False)
+    assert exchange.call_count == 1
+    assert exchange.call_args[0][2] == 45.0
+
+
 def test_command_gives_up_after_the_retry():
     link = device_link.DeviceLink()
     with patch.object(link, '_open_locked'), \
@@ -670,7 +685,8 @@ def test_controller_is_unavailable_during_a_session(client):
                  lambda: client.get('/device/calibration'),
                  lambda: client.post('/device/calibration', json={'run': True}),
                  lambda: client.get('/device/uvchannel'),
-                 lambda: client.post('/device/uvchannel', json={'channel': 'UVB'})):
+                 lambda: client.post('/device/uvchannel', json={'channel': 'UVB'}),
+                 lambda: client.post('/device/sensor-settings/auto')):
         rv = call()
         assert rv.status_code == 409
         assert rv.get_json()['status'] == 'busy'
@@ -1303,3 +1319,50 @@ def test_an_inactive_channels_settings_are_left_alone(tmp_path):
     after = device_config.read_configuration(str(tmp_path))
     assert after['gain_sensor_1'] == 'med'
     assert after['itime_sensor_1'] == '500ms'
+
+
+# ── auto range ───────────────────────────────────────────────────────────────
+# The device picks its own gain and integration time on what is in the holder
+# (AUTORANGE) and re-blanks there. Which sensors it covers is the build's call;
+# the reply says which, and how full the ADC now sits.
+
+def test_auto_range_wakes_the_link_then_sends_once_with_the_long_budget():
+    link = FakeLink(["STATE mode=MEASURE", "ACK_AUTORANGE fill=0.742"])
+    assert link.auto_range() == {'fill': [0.742], 'on': []}
+    assert link.sent == ['STATE?', 'AUTORANGE']
+    assert link.options[1] == {'timeout': device_link.AUTORANGE_TIMEOUT, 'retry': False}
+
+
+def test_auto_range_reads_several_sensors_and_their_names():
+    link = FakeLink(["STATE mode=MEASURE", "ACK_AUTORANGE fill=0.740,0.712;on=0,2"])
+    assert link.auto_range() == {'fill': [0.74, 0.712], 'on': ['0', '2']}
+
+
+def test_auto_range_surfaces_the_device_reason():
+    link = FakeLink(["STATE mode=MEASURE", "ERR_AUTORANGE channel 2 too bright"])
+    with pytest.raises(device_link.DeviceLinkError) as excinfo:
+        link.auto_range()
+    assert 'channel 2 too bright' in str(excinfo.value)
+
+
+def test_auto_range_on_firmware_without_the_command_says_so():
+    link = FakeLink(["STATE mode=MEASURE", "ERR_UNKNOWN"])
+    with pytest.raises(device_link.DeviceLinkError) as excinfo:
+        link.auto_range()
+    assert 'cannot auto range' in str(excinfo.value)
+
+
+def test_auto_range_route_returns_the_fill(client):
+    with patch.object(device_link.link, 'auto_range',
+                      return_value={'fill': [0.5], 'on': ['UVA']}):
+        rv = client.post('/device/sensor-settings/auto')
+    assert rv.status_code == 200
+    assert rv.get_json() == {'status': 'success', 'fill': [0.5], 'on': ['UVA']}
+
+
+def test_auto_range_route_surfaces_the_refusal(client):
+    with patch.object(device_link.link, 'auto_range',
+                      side_effect=device_link.DeviceLinkError('too bright')):
+        rv = client.post('/device/sensor-settings/auto')
+    assert rv.status_code == 502
+    assert rv.get_json()['message'] == 'too bright'
