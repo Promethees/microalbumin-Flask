@@ -1988,7 +1988,9 @@ async function finalizeReport() {
                     const tempCanvas = document.createElement('canvas');
                     tempCanvas.width = 1600; tempCanvas.height = 800;
                     const tempCtx = tempCanvas.getContext('2d');
-                    const colors = sourceRamp(numSources);   // sequential source ramp (index.js)
+                    // Ramp sized to the file's full source count so source-n keeps
+                    // its on-screen colour even when some traces are hidden.
+                    const colors = sourceRamp(config.num_sources || visibleTraces.length || 1);   // sequential source ramp (index.js)
 
                     const tempChart = new Chart(tempCtx, {
                         type: 'line',
