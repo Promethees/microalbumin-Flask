@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/Promethees/microalbumin-Flask/actions/workflows/main.yml"><img src="https://github.com/Promethees/microalbumin-Flask/actions/workflows/main.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/latest-1.5.14-blue" alt="Latest release 1.5.14">
+  <img src="https://img.shields.io/badge/latest-1.5.15-blue" alt="Latest release 1.5.15">
   <img src="https://img.shields.io/badge/python-3.12.11-3776AB?logo=python&logoColor=white" alt="Python 3.12.11">
   <img src="https://img.shields.io/badge/flask-3.0.3-000000?logo=flask&logoColor=white" alt="Flask 3.0.3">
   <img src="https://img.shields.io/badge/WCAG_2.2-AA-green" alt="WCAG 2.2 AA">
