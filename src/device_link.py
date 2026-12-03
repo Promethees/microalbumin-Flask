@@ -51,6 +51,18 @@ REPLY_TIMEOUT = 3.0
 # four sensors on the widest build; this is that with room to spare.
 AUTORANGE_TIMEOUT = 45.0
 
+# HOLDRELOAD: is sent straight after an AUTORANGE, while the device is taking
+# the blank that pass scheduled — 2.5 s a sensor, four sensors on the widest
+# build — and it reads no command until that is done.
+HOLDRELOAD_TIMEOUT = 15.0
+
+# How long a quiet save holds the device's auto-reload off. Long enough to cover
+# the write and the metadata the host OS writes to the volume shortly after it
+# (each of which would otherwise restart the board); short, and capped by the
+# firmware, so a host that dies mid-save cannot leave a device that ignores the
+# next deploy.
+RELOAD_HOLD_SECONDS = 10
+
 # A command that changes a screen (MENU:, CONC:, TIMING:) is *queued* by the
 # firmware and applied from its main loop, because building or repainting a
 # screen from inside the serial handler runs three frames deeper than a keypad
@@ -73,7 +85,10 @@ _STATE_INTS = ("blanked", "needsblank", "talking", "paused", "maxchan", "menupos
                # predating it omits the field; an empty one means no reading yet.
                "batpct",
                # 1 while the pack is under the firmware's low threshold.
-               "batlow")
+               "batlow",
+               # 1 while the gain/itime in force are the ones the device picked
+               # at power-on because the configured ones overflowed (unsaved).
+               "arboot")
 _STATE_INT_LISTS = ("chans",)
 _STATE_TEXT_LISTS = ("caps", "gains", "itimes", "vals")
 # rcf: the raw count factor of each ACTIVE channel, in the same order as
@@ -529,6 +544,27 @@ class DeviceLink:
             elif key == "on":
                 result["on"] = [part.strip() for part in value.split(",") if part.strip()]
         return result
+
+    def hold_reload(self, seconds=RELOAD_HOLD_SECONDS):
+        """Hold off the device's auto-reload for `seconds` (HOLDRELOAD:).
+
+        CircuitPython restarts whenever its drive is written, which is what used
+        to make every Save a reboot — and a reboot throws away the blank. While
+        held, a write to configuration.json is simply not noticed, and the
+        firmware lets the hold lapse by itself. Returns False on firmware that
+        predates the command, where the caller must expect a restart.
+        """
+        reply = self.command(
+            f"HOLDRELOAD:{int(seconds)}",
+            lambda line: line.startswith("ACK_HOLDRELOAD") or line.startswith("ERR_HOLDRELOAD")
+            or line == "ERR_UNKNOWN",
+            timeout=HOLDRELOAD_TIMEOUT)
+        if reply == "ERR_UNKNOWN":
+            return False
+        if not reply.startswith("ACK_HOLDRELOAD"):
+            detail = reply[len("ERR_HOLDRELOAD"):].strip()
+            raise DeviceLinkError(detail or "The device refused to hold its reload")
+        return True
 
     # ── raw count calibration ───────────────────────────────────────────
     # One multiplier per sensing element, in the order configuration.json holds

@@ -44,11 +44,16 @@ const ctx = {
         if (url === '/device/sensor-settings/auto') {
             return { status: plan.http, json: async () => plan.reply };
         }
-        return { status: 200, json: async () => ({ status: 'success', drive: null,
-                                                     saved: {}, settings: {} }) };
+        if (url === '/device/sensor-settings/save-boot-range') {
+            return { status: 200, json: async () => ({ status: 'success',
+                                                       saved: { gain: 'max', integration_time: '100ms' } }) };
+        }
+        return { status: 200, json: async () => Object.assign({ status: 'success', drive: null,
+                                                     saved: {}, settings: {} }, plan.sensorcfg || {}) };
     },
     getBtnChecked: () => true,
     Swal: undefined,
+    USER_SETTINGS: plan.settings || {},
 };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(process.env.EOK_SCRIPT, 'utf8'), ctx);
@@ -59,9 +64,17 @@ vm.runInContext(`$text = () => {}; drawSavedNote = () => {};
 
 (async () => {
     const out = ctx.__out;
-    const state = { mode: 'MEASURE', caps: plan.caps, chans: [], gains: ['med'], itimes: ['500ms'] };
+    const state = { mode: 'MEASURE', caps: plan.caps, chans: [], gains: ['max'], itimes: ['100ms'],
+                    arboot: plan.arboot || 0 };
     ctx.deviceState = state;
-    ctx.renderDeviceSensorConfig(state);
+    // Three polls: the first reads the keyed settings, the next two must not
+    // fire a second save.
+    for (let i = 0; i < 3; i++) {
+        ctx.renderDeviceSensorConfig(state);
+        await new Promise(r => setTimeout(r, 5));
+    }
+    out.bootSaves = calls.filter(c => c[0] === '/device/sensor-settings/save-boot-range').length;
+    out.bootNote = getEl('devctl-sensorcfg-auto-result').textContent;
     out.autoHidden = getEl('devctl-sensorcfg-auto').classes.has('hidden');
     if (plan.press) {
         await ctx.autoRangeDevice();
@@ -129,3 +142,26 @@ def test_a_running_session_reads_as_busy():
     out = _run(press=True, http=409, reply={'status': 'busy'})
     assert out['status'] == 'busy'
     assert 'error' not in out
+
+
+BOOT_RANGED = {'drive': '/Volumes/CIRCUITPY',
+               'settings': {'gain': 'max', 'integration_time': '100ms'},
+               'saved': {'gain': 'max', 'integration_time': '400ms'}}
+
+
+def test_a_power_on_auto_range_is_saved_once():
+    out = _run(caps=['senscfg', 'autorange', 'holdreload'], arboot=1, sensorcfg=BOOT_RANGED)
+    assert out['bootSaves'] == 1
+    assert 'max' in out['bootNote'] and '100ms' in out['bootNote']
+
+
+@pytest.mark.parametrize('plan', [
+    dict(caps=['senscfg', 'autorange', 'holdreload'], arboot=0, sensorcfg=BOOT_RANGED),
+    dict(caps=['senscfg', 'autorange'], arboot=1, sensorcfg=BOOT_RANGED),
+    dict(caps=['senscfg', 'autorange', 'holdreload'], arboot=1,
+         sensorcfg=dict(BOOT_RANGED, drive=None)),
+    dict(caps=['senscfg', 'autorange', 'holdreload'], arboot=1, sensorcfg=BOOT_RANGED,
+         settings={'device_autorange_autosave': False}),
+], ids=['not-boot-ranged', 'no-holdreload', 'no-drive', 'autosave-off'])
+def test_a_power_on_auto_range_is_left_alone_otherwise(plan):
+    assert _run(**plan)['bootSaves'] == 0

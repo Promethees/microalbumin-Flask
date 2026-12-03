@@ -179,7 +179,7 @@
     </script>
 </head>
 
-<body class="{{ 'ui-classic' if user_settings.get('ui_style') == 'classic' else '' }}">
+<body class="{{ 'ui-classic' if user_settings.get('ui_style') == 'classic' else '' }}{{ ' layout-workbench' if user_settings.get('ui_layout') == 'workbench' else '' }}{{ ' wb-rail-collapsed' if user_settings.get('ui_layout') == 'workbench' and user_settings.get('workbench_rail_collapsed') is sameas true else '' }}{{ ' wb-controls-collapsed' if user_settings.get('ui_layout') == 'workbench' and user_settings.get('workbench_controls_collapsed') is sameas true else '' }}">
     {# 2.4.1 Bypass Blocks — the first tab stop, ahead of the instrument rail
        and the session strip. #}
     <a class="skip-link" href="#main-content" data-i18n="a11y.skip_to_main">Skip to main content</a>
@@ -437,6 +437,34 @@
             </div>
         </div>
         <main id="main-content" class="hidden" tabindex="-1">
+            <!-- Workbench layout (ui_layout, Rule.md §2.41): two wrappers around
+                 contiguous siblings, display: contents in the default stacked
+                 layout so the box tree is unchanged. No role on either (a role on a
+                 display: contents element drops out of older Safari's AX tree).
+                 Never give them transform/filter/backdrop-filter/contain: the
+                 position: fixed FABs inside #wb-controls would re-anchor. -->
+            <!-- Workbench splitters (Rule.md §2.41): a gutter between two panes holds
+                 the pane's collapse toggle and a role="separator" that resizes it
+                 (pointer drag, arrow keys). display: none outside workbench. -->
+            <div class="wb-gutter" id="wb-gutter-rail">
+                <button type="button" class="wb-pane-toggle" id="wb-rail-toggle"
+                    aria-controls="top-left-scrollable" aria-expanded="true"
+                    data-i18n-aria="wb.toggle.rail.collapse" aria-label="Hide the side panel"
+                    data-i18n-hint="wb.toggle.rail.collapse" data-hint="Hide the side panel"><span aria-hidden="true" class="wb-pane-toggle-icon"></span></button>
+                <div class="wb-splitter" id="wb-splitter-rail" role="separator" tabindex="0"
+                    aria-orientation="vertical" aria-controls="top-left-scrollable"
+                    aria-valuemin="200" aria-valuemax="480" aria-valuenow="338"
+                    data-i18n-aria="wb.splitter.rail" aria-label="Resize the side panel"
+                    data-i18n-hint="wb.splitter.hint" data-hint="Drag to resize. Double-click to reset. Enter hides or shows the panel."></div>
+            </div>
+            <div id="wb-controls">
+            <nav id="wb-jumpbar" data-i18n-aria="wb.jump.aria" aria-label="Jump to panel">
+                <button type="button" data-wb-target="main-directory-section" data-i18n="wb.jump.folder">Folder</button>
+                <button type="button" data-wb-target="log-cdc-data" data-i18n="wb.jump.reading">Reading</button>
+                <button type="button" data-wb-target="device-control-section" data-i18n="wb.jump.controller">Controller</button>
+                <button type="button" data-wb-target="cal-json-sel-section" data-i18n="wb.jump.calibration">Curve</button>
+                <button type="button" data-wb-target="file-selection" data-i18n="wb.jump.files">Files</button>
+            </nav>
             <div class="section" id="main-directory-section">
                 <h2>
                     <button type="button" class="folder-section-toggle"
@@ -922,6 +950,19 @@
                     </svg>
                     <span data-i18n="cdc.measure_now">Measure now</span>
                 </button>
+                <!-- Same action as the inline #go-to-btn: open the folder holding
+                     the run's CSV and select it, reachable while the button line is
+                     scrolled away. Neutral skin — it changes nothing about the run. -->
+                <button id="measure-fab-live" type="button" class="reading-fab-btn reading-fab-live"
+                    onclick="browseSavingLocation(false, this)"
+                    data-i18n-aria="cdc.view_live_data" aria-label="View live data"
+                    data-i18n-hint="hint.view_live_data"
+                    data-hint="Open the folder where the live data is being saved">
+                    <svg class="reading-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>
+                    </svg>
+                    <span class="reading-fab-label" data-i18n="cdc.view_live_data">View live data</span>
+                </button>
                 <button id="measure-fab-stop" type="button" class="reading-fab-btn reading-fab-danger"
                     onclick="terminateScript()"
                     data-i18n-hint="hint.stop_reading"
@@ -956,6 +997,19 @@
                         <path d="M8 5.5v13a1 1 0 0 0 1.54.84l10-6.5a1 1 0 0 0 0-1.68l-10-6.5A1 1 0 0 0 8 5.5z"/>
                     </svg>
                     <span id="reading-fab-pause-label" data-i18n="cdc.pause">Pause</span>
+                </button>
+                <!-- Same action as the inline #go-to-btn: open the folder holding
+                     the run's CSV and select it, reachable while the button line is
+                     scrolled away. Neutral skin — it changes nothing about the run. -->
+                <button id="reading-fab-live" type="button" class="reading-fab-btn reading-fab-live"
+                    onclick="browseSavingLocation(false, this)"
+                    data-i18n-aria="cdc.view_live_data" aria-label="View live data"
+                    data-i18n-hint="hint.view_live_data"
+                    data-hint="Open the folder where the live data is being saved">
+                    <svg class="reading-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>
+                    </svg>
+                    <span class="reading-fab-label" data-i18n="cdc.view_live_data">View live data</span>
                 </button>
                 <button id="reading-fab-stop" type="button" class="reading-fab-btn reading-fab-danger" onclick="terminateScript()"
                     data-i18n-hint="hint.stop_reading"
@@ -994,14 +1048,12 @@
                             </tr></thead>
                             {% if cal_json_list %}
                             {% for file in cal_json_list %}
-                            <tr>
-                                <td>{{ file }} <span class="file-identity">{{ cal_json_identity.get(file, {}).get('measurement') or '—' }}·{{ cal_json_identity.get(file, {}).get('unit') or '—' }}·{{ cal_json_identity.get(file, {}).get('concen_unit') or 'ng/µL' }}</span></td>
+                            <tr data-file="{{ file }}">
+                                <td class="file-name-cell"><span class="file-name">{{ file }}</span> <span class="file-identity">{{ cal_json_identity.get(file, {}).get('measurement') or '—' }}·{{ cal_json_identity.get(file, {}).get('unit') or '—' }}·{{ cal_json_identity.get(file, {}).get('concen_unit') or 'ng/µL' }}</span><span class="file-mtime-inline">{{ cal_json_meta.get(file, {}).get('display', '') }}</span></td>
                                 <td class="file-mtime">{{ cal_json_meta.get(file, {}).get('display', '') }}</td>
-                                <td><button onclick="selectFile('{{ file }}', this, '#json-table')">✅ Select</button>
-                                </td>
-                                <td><button onclick="deleteFile('{{ file }}', this, '#json-table')">❌ Delete</button>
-                                </td>
-                                <td><button onclick="editFile('{{ file }}', this, '#json-table')">✏️ Edit</button></td>
+                                <td class="row-act row-act-select"><button type="button" data-row-action="select" aria-pressed="false" aria-label="Select {{ file }}" data-row-hint="Select {{ file }}"><span class="row-btn-label"><span class="row-btn-icon" aria-hidden="true">✅</span> <span class="row-btn-text">Select</span></span></button></td>
+                                <td class="row-act"><button type="button" data-row-action="delete" aria-label="Delete {{ file }}" data-row-hint="Delete {{ file }}"><span class="row-btn-label"><span class="row-btn-icon" aria-hidden="true">❌</span> <span class="row-btn-text">Delete</span></span></button></td>
+                                <td class="row-act"><button type="button" data-row-action="edit" aria-label="Edit {{ file }}" data-row-hint="Edit {{ file }}"><span class="row-btn-label"><span class="row-btn-icon" aria-hidden="true">✏️</span> <span class="row-btn-text">Edit</span></span></button></td>
                             </tr>
                             {% endfor %}
                             {% else %}
@@ -1049,12 +1101,12 @@
                             </tr></thead>
                             {% if file_list %}
                             {% for file in file_list %}
-                            <tr>
-                                <td>{{ file }} <span class="file-identity">{{ file_identity.get(file, {}).get('measurement') or '—' }}·{{ file_identity.get(file, {}).get('unit') or '—' }}·{{ file_identity.get(file, {}).get('concen_unit') or 'ng/µL' }}</span></td>
+                            <tr data-file="{{ file }}">
+                                <td class="file-name-cell"><span class="file-name">{{ file }}</span> <span class="file-identity">{{ file_identity.get(file, {}).get('measurement') or '—' }}·{{ file_identity.get(file, {}).get('unit') or '—' }}·{{ file_identity.get(file, {}).get('concen_unit') or 'ng/µL' }}</span><span class="file-mtime-inline">{{ file_meta.get(file, {}).get('display', '') }}</span></td>
                                 <td class="file-mtime">{{ file_meta.get(file, {}).get('display', '') }}</td>
-                                <td><button onclick="selectFile('{{ file }}', this)">✅ Select</button></td>
-                                <td><button onclick="deleteFile('{{ file }}', this)">❌ Delete</button></td>
-                                <td><button onclick="editFile('{{ file }}', this)">✏️ Edit</button></td>
+                                <td class="row-act row-act-select"><button type="button" data-row-action="select" aria-pressed="false" aria-label="Select {{ file }}" data-row-hint="Select {{ file }}"><span class="row-btn-label"><span class="row-btn-icon" aria-hidden="true">✅</span> <span class="row-btn-text">Select</span></span></button></td>
+                                <td class="row-act"><button type="button" data-row-action="delete" aria-label="Delete {{ file }}" data-row-hint="Delete {{ file }}"><span class="row-btn-label"><span class="row-btn-icon" aria-hidden="true">❌</span> <span class="row-btn-text">Delete</span></span></button></td>
+                                <td class="row-act"><button type="button" data-row-action="edit" aria-label="Edit {{ file }}" data-row-hint="Edit {{ file }}"><span class="row-btn-label"><span class="row-btn-icon" aria-hidden="true">✏️</span> <span class="row-btn-text">Edit</span></span></button></td>
                             </tr>
                             {% endfor %}
                             {% else %}
@@ -1074,7 +1126,20 @@
                         class="utility-btn" data-i18n="btn.merge_files" data-i18n-hint="hint.merge_files" data-hint="Combine several CSV files into a single file">Merge Files</button>
                 </div>
             </div>
+            </div><!-- /#wb-controls -->
+            <div class="wb-gutter" id="wb-gutter-controls">
+                <button type="button" class="wb-pane-toggle" id="wb-controls-toggle"
+                    aria-controls="wb-controls" aria-expanded="true"
+                    data-i18n-aria="wb.toggle.controls.collapse" aria-label="Hide the control panel"
+                    data-i18n-hint="wb.toggle.controls.collapse" data-hint="Hide the control panel"><span aria-hidden="true" class="wb-pane-toggle-icon"></span></button>
+                <div class="wb-splitter" id="wb-splitter-controls" role="separator" tabindex="0"
+                    aria-orientation="vertical" aria-controls="wb-controls"
+                    aria-valuemin="320" aria-valuemax="720" aria-valuenow="420"
+                    data-i18n-aria="wb.splitter.controls" aria-label="Resize the control panel"
+                    data-i18n-hint="wb.splitter.hint" data-hint="Drag to resize. Double-click to reset. Enter hides or shows the panel."></div>
+            </div>
 
+            <div id="wb-stage">
             <div class="section hidden" id="report-console-section" tabindex="-1">
                 <h2 data-i18n="report.console_title">📊 Report Modification Console</h2>
                 <div id="report-subject-info" style="margin-bottom: 15px; font-weight: bold; color: #3498db;"></div>
@@ -1367,6 +1432,7 @@
                     </div>
                 </div>
             </div>
+            </div><!-- /#wb-stage -->
             <footer id="footer" style="font-size: 0.8rem; color: #5c666c; text-align: center;">
                 © 2025 - <span id="year"></span> CBBiotec. All rights reserved.
                 <!-- Served from the bundled copies, so these open with no network. -->
@@ -1450,6 +1516,10 @@
                 } catch (e) { /* private mode / quota — non-fatal */ }
             }
             document.documentElement.style.setProperty('--file-table-height', (USER_SETTINGS.file_table_height || 240) + 'px');
+            document.documentElement.style.setProperty('--wb-controls-w', (USER_SETTINGS.workbench_controls_width || 420) + 'px');
+            // The rail's stored width (null = the 23.5vw default). workbench-panes.js
+            // re-clamps both widths to the window once the page is up.
+            if (USER_SETTINGS.workbench_rail_width) document.body.style.setProperty('--wb-rail-w', USER_SETTINGS.workbench_rail_width + 'px');
             // "Disable popups" now lives in App Settings (General). Mirror the saved
             // preference onto the hidden #no-swal-checkbox that the rest of the app
             // reads via getBtnChecked("no-swal-checkbox").
@@ -1474,6 +1544,7 @@
         <script src="{{ url_for('static', filename='script/live-stream.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/device-control.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/index.js') }}?v={{ STATIC_VERSION }}"></script>
+        <script src="{{ url_for('static', filename='script/workbench-panes.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/navigation.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/generate-chart.js') }}?v={{ STATIC_VERSION }}"></script>
         <script src="{{ url_for('static', filename='script/data-display.js') }}?v={{ STATIC_VERSION }}"></script>

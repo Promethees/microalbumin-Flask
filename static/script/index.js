@@ -26,6 +26,179 @@ function isClassicUI() {
     return document.body.classList.contains('ui-classic');
 }
 
+/* Workbench layout (ui_layout, Rule.md §2.41). Same rule as isClassicUI():
+   read the server-stamped body class, never the setting. The layout only
+   applies while the window meets WB_MQ (the same media query as style.css);
+   below it the page is the stacked layout, so callers must ask every time. */
+const WB_MQ = '(min-width: 1200px) and (min-height: 680px)';
+
+function isWorkbenchLayout() {
+    return document.body.classList.contains('layout-workbench') &&
+        !!(window.matchMedia && window.matchMedia(WB_MQ).matches);
+}
+
+/* Bring `el` into view inside its own scroll pane, never the page. For the
+   data display that means the stage's top, where the sticky chart lives. */
+function revealInPane(el) {
+    if (!el) return;
+    // A collapsed pane is expanded first (workbench-panes.js).
+    if (typeof ensureWorkbenchPaneOpen === 'function') ensureWorkbenchPaneOpen(el);
+    if (el.id === 'data-display-section' || el.id === 'chart-container') {
+        const stage = document.getElementById('wb-stage');
+        if (stage) { stage.scrollTop = 0; return; }
+    }
+    let scroller = el.parentElement;
+    while (scroller && scroller !== document.body) {
+        const oy = getComputedStyle(scroller).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') &&
+            scroller.scrollHeight > scroller.clientHeight + 2) break;
+        scroller = scroller.parentElement;
+    }
+    if (!scroller || scroller === document.body) return;
+    const r = el.getBoundingClientRect();
+    const sr = scroller.getBoundingClientRect();
+    // Honour the pane's scroll-padding: in the stage it is the pinned chart,
+    // and a control revealed at the scrollport's raw top sits under it.
+    const pad = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+    if (r.top < sr.top + pad || r.bottom > sr.bottom) {
+        scroller.scrollTop += r.top - sr.top - pad - 4;
+    }
+}
+
+/* The visible jump targets, in pane order. */
+function _workbenchJumpTargets() {
+    return [...document.querySelectorAll('#wb-jumpbar [data-wb-target]')]
+        .filter(btn => !btn.classList.contains('hidden'))
+        .map(btn => ({ btn, el: document.getElementById(btn.getAttribute('data-wb-target')) }))
+        .filter(x => x.el);
+}
+
+/* aria-current follows the section whose top has passed the jump bar's
+   bottom edge (the last such one). Recomputed on pane scroll, after a mode
+   change, and after a jump. */
+function markWorkbenchCurrent() {
+    const bar = document.getElementById('wb-jumpbar');
+    if (!bar || !isWorkbenchLayout()) return;
+    const edge = bar.getBoundingClientRect().bottom + 8;
+    const targets = _workbenchJumpTargets();
+    let current = targets.length ? targets[0].btn : null;
+    targets.forEach(({ btn, el }) => {
+        if (el.getBoundingClientRect().top <= edge) current = btn;
+    });
+    bar.querySelectorAll('[data-wb-target]').forEach(btn => {
+        if (btn === current) btn.setAttribute('aria-current', 'true');
+        else btn.removeAttribute('aria-current');
+    });
+}
+
+/* Give the control pane exactly the trailing room its last visible section
+   needs to scroll up to the jump bar (the ::after spacer), so every jump
+   lands — without a screen of blank pane when it is not needed. */
+function sizeWorkbenchTail() {
+    const pane = document.getElementById('wb-controls');
+    const bar = document.getElementById('wb-jumpbar');
+    if (!pane || !bar) return;
+    if (!isWorkbenchLayout() || document.body.classList.contains('wb-controls-collapsed')) {
+        pane.style.removeProperty('--wb-controls-tail');
+        return;
+    }
+    const targets = _workbenchJumpTargets();
+    const last = targets.length ? targets[targets.length - 1].el : null;
+    if (!last) { pane.style.setProperty('--wb-controls-tail', '0px'); return; }
+    // Everything from the last section's top to the end of the pane's content
+    // (excluding the spacer itself) must fill the pane below the bar.
+    const current = parseFloat(pane.style.getPropertyValue('--wb-controls-tail')) || 0;
+    const below = (pane.scrollHeight - current) -
+        (last.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop);
+    const need = Math.max(0, Math.ceil(pane.clientHeight - bar.offsetHeight - below));
+    if (need !== current) pane.style.setProperty('--wb-controls-tail', need + 'px');
+}
+
+/* Keep the stage clear of the fixed top-right cluster (User Guide, Shutdown,
+   and the session timer when it is shown). Measured, not guessed: a
+   translated label can wrap and make the cluster taller. */
+function sizeWorkbenchStageClearance() {
+    if (!isWorkbenchLayout()) { document.body.style.removeProperty('--wb-stage-clear'); return; }
+    const cluster = document.getElementById('top-right-controls');
+    const main = document.getElementById('main-content');
+    if (!cluster || !main || main.classList.contains('hidden')) return;
+    const need = Math.ceil(cluster.getBoundingClientRect().bottom - main.getBoundingClientRect().top) + 8;
+    if (need > 0) document.body.style.setProperty('--wb-stage-clear', need + 'px');
+}
+
+/* Jump bar: hide a button whose section the mode hides (MODE_VISIBILITY stays
+   authoritative), so the bar never offers a jump to nothing. */
+function syncWorkbenchJumpbar() {
+    document.querySelectorAll('#wb-jumpbar [data-wb-target]').forEach(btn => {
+        const target = document.getElementById(btn.getAttribute('data-wb-target'));
+        // The .hidden class, not the hidden attribute: the base button rule's
+        // display would override the attribute's UA style.
+        btn.classList.toggle('hidden', !target || target.classList.contains('hidden'));
+    });
+    sizeWorkbenchTail();
+    markWorkbenchCurrent();
+}
+
+function initWorkbenchJumpbar() {
+    const bar = document.getElementById('wb-jumpbar');
+    const pane = document.getElementById('wb-controls');
+    if (!bar || !pane) return;
+    const reduceMotion = () => !!(window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    bar.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-wb-target]');
+        if (!btn) return;
+        const target = document.getElementById(btn.getAttribute('data-wb-target'));
+        if (!target) return;
+        if (!isWorkbenchLayout()) {
+            target.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+            return;
+        }
+        sizeWorkbenchTail();
+        // Scroll only the control pane, so the section's top lands just
+        // under the sticky bar (scrollIntoView would also nudge the page).
+        const delta = target.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+        pane.scrollTo({ top: pane.scrollTop + delta, behavior: reduceMotion() ? 'auto' : 'smooth' });
+    });
+    let ticking = false;
+    pane.addEventListener('scroll', () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => { ticking = false; markWorkbenchCurrent(); });
+    }, { passive: true });
+
+    // Re-measure when anything that moves the panes or the cluster changes:
+    // a section collapsing, the window crossing the breakpoint, the strip
+    // opening (a body class), the timer widget appearing, or <main> showing.
+    let pending = false;
+    const relayout = () => {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+            pending = false;
+            sizeWorkbenchStageClearance();
+            sizeWorkbenchTail();
+            markWorkbenchCurrent();
+        });
+    };
+    window.addEventListener('resize', relayout);
+    if (window.ResizeObserver) {
+        const ro = new ResizeObserver(relayout);
+        ro.observe(pane);
+        [...pane.children].forEach(c => ro.observe(c));
+        const cluster = document.getElementById('top-right-controls');
+        if (cluster) ro.observe(cluster);
+    }
+    if (window.MutationObserver) {
+        const mo = new MutationObserver(relayout);
+        mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        const main = document.getElementById('main-content');
+        if (main) mo.observe(main, { attributes: true, attributeFilter: ['class'] });
+    }
+    syncWorkbenchJumpbar();
+    relayout();
+}
+
 function _rgbToHsl([r, g, b]) {
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r, g, b);
@@ -409,6 +582,7 @@ function checkServerStatus() {
 
 $(document).ready(function () {
     AppState.reset();
+    initWorkbenchJumpbar();
 
     // When server is Down, reset global variables
     serverCheckInterval = setInterval(checkServerStatus, 5000);
@@ -684,6 +858,7 @@ function applyModeVisibility(mode) {
     }
     // The Auto/Manual run-mode control is point-mode + Turn only (Rule §2.27).
     if (typeof updateRunModeVisibility === 'function') updateRunModeVisibility();
+    syncWorkbenchJumpbar();
 }
 
 // Shared header reset for the file-based modes (kinetics / point / calibrate).

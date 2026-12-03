@@ -118,15 +118,21 @@ function _identityBadge(id) {
 // return the disabled Select-button attributes for a row whose identity does not
 // match; else ''. `rowId` is the identity of the row's file.
 function _selectDisableAttrs(rowId, counterpart) {
+    const msg = _selectDisableReason(rowId, counterpart);
+    return msg ? ` disabled title="${_attr(msg)}" data-hint="${_attr(msg)}"` : '';
+}
+
+// Why a row's Select is disabled (identity clash with the loaded counterpart),
+// or '' when it is selectable.
+function _selectDisableReason(rowId, counterpart) {
     if (!counterpart) return '';
     const m = (counterpart.__kind === 'csv')
         ? identityMatch(counterpart, rowId)   // file selected is CSV, row is a JSON
         : identityMatch(rowId, counterpart);  // file selected is JSON, row is a CSV
     if (m.ok) return '';
-    const msg = (m.reason === 'axis')
+    return (m.reason === 'axis')
         ? "Turn and time-series don't mix: a time calibration derives concentration from the signal at a fixed time point, which a Turn file has no axis for; a Turn calibration expects discrete turns, not a time-series. Pair a Turn file with a Turn calibration, and a time-series file with a time calibration."
         : identityMismatchLabel(m.reason) + ' differs from the selected file — cannot pair';
-    return ` disabled title="${_attr(msg)}" data-hint="${_attr(msg)}"`;
 }
 
 // The identity of the loaded counterpart, only in kinetics/point mode (pairing is
@@ -197,9 +203,28 @@ function _renderFolderList(containerId, folders) {
         return `<div class="folder-item${isSelected ? ' selected' : ''}"
                      data-path="${_attr(f.path)}"
                      data-name="${_attr(f.name.toLowerCase())}"
-                     onclick="selectDataFolder('${_esc(f.name)}', this.dataset.path)"
-                     data-hint="${_escHtml(f.path)}"><span class="folder-item-name">${_escHtml(f.name)}</span><button type="button" class="folder-item-rename" data-hint="Rename folder" onclick="event.stopPropagation(); renameDataFolder('${_esc(f.name)}', this.closest('.folder-item').dataset.path)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button><button type="button" class="folder-item-delete" data-hint="Delete folder" onclick="event.stopPropagation(); deleteDataFolder('${_esc(f.name)}', this.closest('.folder-item').dataset.path)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button></div>`;
+                     data-folder="${_attr(f.name)}" data-folder-act="select"
+                     data-hint="${_attr(f.path)}"><span class="folder-item-name">${_escHtml(f.name)}</span><button type="button" class="folder-item-rename" data-hint="Rename folder" data-folder-act="rename"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button><button type="button" class="folder-item-delete" data-hint="Delete folder" data-folder-act="delete"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button></div>`;
     }).join('');
+}
+
+// One delegated listener for every folder row: the name and path ride in
+// data-folder / data-path, never in an inline handler (Rule.md §2.39).
+function _folderItemClick(e) {
+    const act = e.target.closest ? e.target.closest('[data-folder-act]') : null;
+    if (!act) return;
+    const item = act.closest('.folder-item[data-folder]');
+    if (!item) return;
+    const name = item.getAttribute('data-folder');
+    const path = item.getAttribute('data-path');
+    switch (act.getAttribute('data-folder-act')) {
+        case 'select': return selectDataFolder(name, path);
+        case 'rename': e.stopPropagation(); return renameDataFolder(name, path);
+        case 'delete': e.stopPropagation(); return deleteDataFolder(name, path);
+    }
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('click', _folderItemClick);
 }
 
 // Create a new, empty data subfolder without running a reading. Prompts for a
@@ -239,10 +264,10 @@ async function createDataFolder() {
         await loadDataFolders();
         if (typeof logEvent === 'function') logEvent('file', 'create_folder', { name });
         if (!getBtnChecked("no-swal-checkbox")) {
-            Swal.fire(t('newfolder.created', 'Folder created'), data.message || `Created "${name}".`, 'success');
+            Swal.fire({ title: t('newfolder.created', 'Folder created'), text: data.message || `Created "${name}".`, icon: 'success' });
         }
     } catch (e) {
-        Swal.fire(t('common.error', 'Error'), e.message, 'error');
+        Swal.fire({ title: t('common.error', 'Error'), text: e.message, icon: 'error' });
     } finally {
         if (typeof window.hideSpinner === 'function') window.hideSpinner();
     }
@@ -300,10 +325,10 @@ async function deleteDataFolder(name, path) {
         }
 
         if (!getBtnChecked("no-swal-checkbox")) {
-            Swal.fire('Folder deleted', data.message || `Deleted "${name}".`, 'success');
+            Swal.fire({ title: 'Folder deleted', text: data.message || `Deleted "${name}".`, icon: 'success' });
         }
     } catch (e) {
-        Swal.fire('Error', e.message, 'error');
+        Swal.fire({ title: 'Error', text: e.message, icon: 'error' });
     } finally {
         if (typeof window.hideSpinner === 'function') window.hideSpinner();
     }
@@ -352,10 +377,10 @@ async function renameDataFolder(name, path) {
         }
 
         if (!getBtnChecked("no-swal-checkbox")) {
-            Swal.fire('Folder renamed', data.message || `Renamed "${name}" to "${newName}".`, 'success');
+            Swal.fire({ title: 'Folder renamed', text: data.message || `Renamed "${name}" to "${newName}".`, icon: 'success' });
         }
     } catch (e) {
-        Swal.fire('Error', e.message, 'error');
+        Swal.fire({ title: 'Error', text: e.message, icon: 'error' });
     } finally {
         if (typeof window.hideSpinner === 'function') window.hideSpinner();
     }
@@ -557,6 +582,60 @@ function _rowBtnLabel(action, name) {
     return _attr(`${action} ${name}`);
 }
 
+// File-table rows carry their name in `data-file` and their buttons in
+// `data-row-action`; one delegated listener (bindFileTableRows) dispatches to
+// selectFile/deleteFile/editFile. Never interpolate a file name into an inline
+// onclick: a name with a quote or `<` became script (Rule.md §2.39).
+//
+// A row button: the translated label is "<icon> <text>"; the two halves get
+// their own spans so a narrow table can show the icon alone while the text
+// stays the accessible name. One wrapper span keeps it a single flex item, so
+// wide it renders exactly as the single string did.
+function _rowActionBtn(action, label, plainLabel, name, extraAttrs) {
+    const m = String(label).match(/^(\S+)\s+([\s\S]+)$/);
+    const icon = m ? `<span class="row-btn-icon" aria-hidden="true">${_escHtml(m[1])}</span> ` : '';
+    const text = m ? m[2] : label;
+    return `<button type="button" data-row-action="${action}"${extraAttrs || ''} `
+        + `aria-label="${_rowBtnLabel(plainLabel, name)}" data-row-hint="${_rowBtnLabel(plainLabel, name)}">`
+        + `<span class="row-btn-label">${icon}<span class="row-btn-text">${_escHtml(text)}</span></span></button>`;
+}
+
+// The name cell: name, identity chip, and a second-line copy of the modified
+// date that only the narrow (two-line) table shows. layoutFileTable() splits
+// the name for the middle ellipsis and adds search highlights afterwards.
+// `warn` (optional) is the narrow table's visible "cannot pair" marker.
+function _fileNameCell(name, badge, display, warn) {
+    return `<td class="file-name-cell"><span class="file-name">${_escHtml(name)}</span>${badge || ''}`
+        + `${warn || ''}<span class="file-mtime-inline">${_escHtml(display || '')}</span></td>`;
+}
+
+// A row whose Select is disabled carries the reason where the narrow table can
+// show it: a ⚠ marker (hover hint + accessible name) that the row and the
+// hidden Select button reference via aria-describedby. The id is positional
+// (table + row index) so an unchanged listing renders byte-identical markup
+// and _setTableHtml() can still skip it. display:none in a wide table, where
+// the visible disabled button already carries the hint.
+function _pairWarnHtml(id, reason) {
+    const label = `${t('files.cannot_pair', 'Cannot pair')}: ${reason}`;
+    return `<span class="file-pair-warn" id="${_attr(id)}" role="img" aria-label="${_attr(label)}" `
+        + `data-hint="${_attr(reason)}"><span aria-hidden="true">⚠</span></span>`;
+}
+
+function _fileRowHtml(name, opts) {
+    const o = opts || {};
+    const cls = o.selected ? ' class="selected"' : '';
+    const warnId = o.disableReason && o.warnId ? o.warnId : '';
+    const describedBy = warnId ? ` aria-describedby="${_attr(warnId)}"` : '';
+    const sel = _rowActionBtn(o.selectAction || 'select', o.selectLabel, o.selectPlain, name,
+        `${o.disableAttrs || ''}${describedBy} aria-pressed="${o.selected ? 'true' : 'false'}"`);
+    const warn = warnId ? _pairWarnHtml(warnId, o.disableReason) : '';
+    return `<tr${cls} data-file="${_attr(name)}"${describedBy}>${_fileNameCell(name, o.badge, o.display, warn)}`
+        + `<td class="file-mtime">${_escHtml(o.display || '')}</td>`
+        + `<td class="row-act row-act-select">${sel}</td>`
+        + `<td class="row-act">${_rowActionBtn(o.deleteAction || 'delete', t('btn.delete', '❌ Delete'), t('btn.delete_plain', 'Delete'), name)}</td>`
+        + `<td class="row-act">${_rowActionBtn(o.editAction || 'edit', t('btn.edit', '✏️ Edit'), t('btn.edit_plain', 'Edit'), name)}</td></tr>`;
+}
+
 // Header row for the calibration-JSON table (name + modified-date columns are
 // click-to-sort). Matches the server-rendered markup in index.html.
 function _jsonTableHeaderHtml() {
@@ -581,16 +660,17 @@ function renderJsonRows(files, force) {
         const sorted = _sortNamesByMeta(files, AppState.jsonMeta);
         const shown = sorted.slice(0, limit);
         const counterpart = _csvCounterpartForJsonTable();  // loaded CSV (kinetics/point)
-        shown.forEach(file => {
-            // `selected` is the state; `isSelected` is the class attribute that
-            // draws it. Both are needed: the colour is for sighted users, the
+        shown.forEach((file, rowIdx) => {
+            // `selected` is the state; the row's `selected` class draws it. Both are needed: the colour is for sighted users, the
             // aria-pressed below is what a screen reader reads (1.4.1).
             const selected = file === AppState.currentJSON;
-            const isSelected = selected ? ' class="selected"' : '';
             const display = (AppState.jsonMeta[file] && AppState.jsonMeta[file].display) || '';
             const badge = _identityBadge(AppState.jsonIdentity && AppState.jsonIdentity[file]);
+            const disableReason = _selectDisableReason(AppState.jsonIdentity && AppState.jsonIdentity[file], counterpart);
             const disableAttrs = _selectDisableAttrs(AppState.jsonIdentity && AppState.jsonIdentity[file], counterpart);
-            html += `<tr${isSelected}><td>${_escHtml(file)}${badge}</td><td class="file-mtime">${_escHtml(display)}</td><td><button type="button"${disableAttrs} aria-pressed="${selected ? 'true' : 'false'}" aria-label="${_rowBtnLabel(t('btn.select_plain','Select'), file)}" onclick="selectFile('${_esc(file)}', this, '#json-table')">${_escHtml(t('btn.select','✅ Select'))}</button></td><td><button type="button" aria-label="${_rowBtnLabel(t('btn.delete_plain','Delete'), file)}" onclick="deleteFile('${_esc(file)}', this, '#json-table')">${_escHtml(t('btn.delete','❌ Delete'))}</button></td><td><button type="button" aria-label="${_rowBtnLabel(t('btn.edit_plain','Edit'), file)}" onclick="editFile('${_esc(file)}', this, '#json-table')">${_escHtml(t('btn.edit','✏️ Edit'))}</button></td></tr>`;
+            html += _fileRowHtml(file, { selected, badge, display, disableAttrs, disableReason,
+                warnId: `json-pairwarn-${rowIdx}`,
+                selectLabel: t('btn.select', '✅ Select'), selectPlain: t('btn.select_plain', 'Select') });
         });
         if (sorted.length > shown.length) {
             html += `<tr><td colspan="5" style="text-align:center;color:#888;font-style:italic;padding:4px;">+${sorted.length - shown.length} ${_escHtml(t('table.more_adjust_limit','more — adjust limit in Settings ⚙️'))}</td></tr>`;
@@ -599,6 +679,7 @@ function renderJsonRows(files, force) {
         html += `<tr><td colspan="5">${_escHtml(t('caljson.none_available','No Calibrated JSON is available.'))}</td></tr>`;
     }
     if (!_setTableHtml("json-table", html, force)) return;
+    layoutFileTable('json-table');
     const searchInput = document.getElementById('json-search');
     if (searchInput && searchInput.value) {
         filterTable('json-table', searchInput.value);
@@ -648,14 +729,16 @@ function renderReportRows(subjects, force) {
         const sorted = _sortNamesByMeta(subjects, AppState.reportMeta);
         sorted.forEach(subject => {
             const selected = subject === AppState.currentReportSubject;
-            const isSelected = selected ? ' class="selected"' : '';
             const display = (AppState.reportMeta[subject] && AppState.reportMeta[subject].display) || '';
-            html += `<tr${isSelected}><td>${_escHtml(subject)}</td><td class="file-mtime">${_escHtml(display)}</td><td><button type="button" aria-pressed="${selected ? 'true' : 'false'}" aria-label="${_rowBtnLabel(t('btn.select_subject_plain','Select subject'), subject)}" onclick="selectFile('${_esc(subject)}', this)">${_escHtml(t('btn.select_subject','📁 Select Subject'))}</button></td><td><button type="button" aria-label="${_rowBtnLabel(t('btn.delete_plain','Delete'), subject)}" onclick="deleteReportSubject('${_esc(subject)}', this)">${_escHtml(t('btn.delete','❌ Delete'))}</button></td><td><button type="button" aria-label="${_rowBtnLabel(t('btn.edit_plain','Edit'), subject)}" onclick="editReportSubject('${_esc(subject)}', this)">${_escHtml(t('btn.edit','✏️ Edit'))}</button></td></tr>`;
+            html += _fileRowHtml(subject, { selected, display,
+                selectLabel: t('btn.select_subject', '📁 Select Subject'), selectPlain: t('btn.select_subject_plain', 'Select subject'),
+                deleteAction: 'delete-subject', editAction: 'edit-subject' });
         });
     } else {
         html += `<tr><td colspan="5">${_escHtml(t('report.none_found','No report subjects found.'))}</td></tr>`;
     }
     if (!_setTableHtml("file-table", html, force)) return;
+    layoutFileTable('file-table');
     const searchInput = document.getElementById('file-search');
     if (searchInput && searchInput.value) {
         filterTable('file-table', searchInput.value);
@@ -762,13 +845,15 @@ function renderFileRows(names, force) {
         const sorted = _sortFileNames(names);
         const shown = sorted.slice(0, limit);
         const counterpart = _jsonCounterpartForFileTable();  // loaded JSON (kinetics/point)
-        shown.forEach(file => {
+        shown.forEach((file, rowIdx) => {
             const selected = file === AppState.currentFile;
-            const isSelected = selected ? ' class="selected"' : '';
             const display = (AppState.fileMeta[file] && AppState.fileMeta[file].display) || '';
             const badge = _identityBadge(AppState.fileIdentity && AppState.fileIdentity[file]);
+            const disableReason = _selectDisableReason(AppState.fileIdentity && AppState.fileIdentity[file], counterpart);
             const disableAttrs = _selectDisableAttrs(AppState.fileIdentity && AppState.fileIdentity[file], counterpart);
-            html += `<tr${isSelected}><td>${_escHtml(file)}${badge}</td><td class="file-mtime">${_escHtml(display)}</td><td><button type="button"${disableAttrs} aria-pressed="${selected ? 'true' : 'false'}" aria-label="${_rowBtnLabel(t('btn.select_plain','Select'), file)}" onclick="selectFile('${_esc(file)}', this)">${_escHtml(t('btn.select','✅ Select'))}</button></td><td><button type="button" aria-label="${_rowBtnLabel(t('btn.delete_plain','Delete'), file)}" onclick="deleteFile('${_esc(file)}', this)">${_escHtml(t('btn.delete','❌ Delete'))}</button></td><td><button type="button" aria-label="${_rowBtnLabel(t('btn.edit_plain','Edit'), file)}" onclick="editFile('${_esc(file)}', this)">${_escHtml(t('btn.edit','✏️ Edit'))}</button></td></tr>`;
+            html += _fileRowHtml(file, { selected, badge, display, disableAttrs, disableReason,
+                warnId: `file-pairwarn-${rowIdx}`,
+                selectLabel: t('btn.select', '✅ Select'), selectPlain: t('btn.select_plain', 'Select') });
         });
         if (sorted.length > shown.length) {
             html += `<tr><td colspan="5" style="text-align:center;color:#888;font-style:italic;padding:4px;">+${sorted.length - shown.length} ${_escHtml(t('table.more_adjust_limit','more — adjust limit in Settings ⚙️'))}</td></tr>`;
@@ -777,6 +862,7 @@ function renderFileRows(names, force) {
         html += `<tr><td colspan="5">${_escHtml(t('files.none_found','No CSV files found in the directory.'))}</td></tr>`;
     }
     if (!_setTableHtml("file-table", html, force)) return;
+    layoutFileTable('file-table');
     const searchInput = document.getElementById('file-search');
     if (searchInput && searchInput.value) {
         filterTable('file-table', searchInput.value);
@@ -871,12 +957,10 @@ function filterTable(tableId, query) {
     for (let i = 1; i < trs.length; i++) {
         const tds = trs[i].getElementsByTagName("td");
         if (tds.length === 0) continue;
-        // The name cell also holds the identity badge span; strip it for name matching.
-        const nameCell = tds[0];
-        const badgeEl = nameCell.querySelector ? nameCell.querySelector('.file-identity') : null;
-        let name = (nameCell.textContent || nameCell.innerText || '');
-        if (badgeEl) name = name.replace(badgeEl.textContent || '', '');
-        name = name.trim();
+        // The row's real name is its data-file attribute (the name cell also
+        // holds the identity chip, the second-line date and any highlight).
+        const name = _rowFileName(trs[i]);
+        if (name === null) continue;
 
         let show = !freeText || name.toLowerCase().indexOf(freeText) > -1;
         // Field filters only make sense for the identity-bearing tables; for other
@@ -886,6 +970,223 @@ function filterTable(tableId, query) {
         }
         trs[i].style.display = show ? "" : "none";
     }
+    layoutFileTable(tableId, freeText);
+}
+
+// The file name a table row stands for: its data-file attribute, or (for any
+// legacy row without one) the name cell's text with the identity chip removed.
+function _rowFileName(tr) {
+    if (!tr) return null;
+    if (tr.hasAttribute && tr.hasAttribute('data-file')) return tr.getAttribute('data-file');
+    const td = tr.getElementsByTagName ? tr.getElementsByTagName('td')[0] : null;
+    if (!td) return null;
+    const badge = td.querySelector ? td.querySelector('.file-identity') : null;
+    let name = td.textContent || '';
+    if (badge) name = name.replace(badge.textContent || '', '');
+    return name.trim();
+}
+
+// ---------------------------------------------------------------------------
+// Long file names (Rule.md §2.41). The file/JSON tables are container-queried
+// (`.file-table-container`, < 520 px = narrow): whole-row select, two-line
+// rows, icon-only Delete/Edit, middle ellipsis that keeps the tail (so
+// "…_rep3.csv" stays readable). Wide tables render exactly as before.
+// ---------------------------------------------------------------------------
+const FILE_TABLE_NARROW_PX = 520;
+const FILE_NAME_TAIL_CHARS = 12;
+
+function _isNarrowFileTable(table) {
+    const box = table && table.closest ? table.closest('.file-table-container') : null;
+    return !!box && box.clientWidth > 0 && box.clientWidth < FILE_TABLE_NARROW_PX;
+}
+
+// Split a name into [head, tail] by code point, the tail keeping the last
+// FILE_NAME_TAIL_CHARS characters (at least the whole extension). A combining
+// mark never starts the tail: macOS hands back NFD names ("Tho\u0302ng").
+function _splitFileName(name) {
+    const cps = Array.from(name);
+    const dot = name.lastIndexOf('.');
+    const extLen = dot > 0 ? Array.from(name.slice(dot)).length : 0;
+    let k = Math.max(FILE_NAME_TAIL_CHARS, extLen);
+    if (cps.length <= k) return ['', name];
+    let cut = cps.length - k;
+    while (cut > 0 && /\p{M}/u.test(cps[cut])) cut--;
+    return [cps.slice(0, cut).join(''), cps.slice(cut).join('')];
+}
+
+// Append `text` to `parent` as text nodes, wrapping every case-insensitive
+// occurrence range in [ranges] (absolute offsets, `offset` = where `text`
+// starts in the full name) in <mark>. DOM nodes only, never innerHTML.
+function _appendMarked(parent, text, offset, ranges) {
+    let pos = 0;
+    for (const [a, b] of ranges) {
+        const s = Math.max(a - offset, pos), e = Math.min(b - offset, text.length);
+        if (e <= s) continue;
+        if (s > pos) parent.appendChild(document.createTextNode(text.slice(pos, s)));
+        const mk = document.createElement('mark');
+        mk.className = 'file-name-match';
+        mk.textContent = text.slice(s, e);
+        parent.appendChild(mk);
+        pos = e;
+    }
+    if (pos < text.length) parent.appendChild(document.createTextNode(text.slice(pos)));
+}
+
+function _matchRanges(name, query) {
+    const out = [];
+    if (!query) return out;
+    const hay = name.toLowerCase(), q = query.toLowerCase();
+    // toLowerCase can change length for a few scripts; skip highlighting then
+    // rather than mark the wrong characters.
+    if (hay.length !== name.length) return out;
+    let i = hay.indexOf(q);
+    while (i > -1 && q) { out.push([i, i + q.length]); i = hay.indexOf(q, i + q.length); }
+    return out;
+}
+
+// Rebuild one name span (+ marks). Narrow: head + tail spans for the middle
+// ellipsis. Wide with no search: one plain text node, exactly the old markup.
+// Idempotent per (name, query, split).
+function _fillFileName(span, name, query, split) {
+    const key = (split ? 's' : 'w') + (query || '') + '\u0000' + name;
+    if (span._eokFileNameKey === key) return;
+    span._eokFileNameKey = key;
+    const ranges = _matchRanges(name, query);
+    span.textContent = '';
+    if (!split) {
+        _appendMarked(span, name, 0, ranges);
+        return;
+    }
+    const [head, tail] = _splitFileName(name);
+    const h = document.createElement('span');
+    h.className = 'fn-head';
+    _appendMarked(h, head, 0, ranges);
+    const tl = document.createElement('span');
+    tl.className = 'fn-tail';
+    _appendMarked(tl, tail, head.length, ranges);
+    span.appendChild(h);
+    span.appendChild(tl);
+}
+
+function _fileSearchQuery(tableId) {
+    const input = document.getElementById(tableId === 'json-table' ? 'json-search' : 'file-search');
+    return input && input.value ? parseSearchQuery(input.value).freeText : '';
+}
+
+// Lay out a file/JSON table: split + highlight every name, and — only while
+// the table is narrow — give a clipped name its full text as a hover hint and
+// the icon-only buttons theirs. Wide tables get no new hints.
+function layoutFileTable(tableId, query) {
+    const table = typeof tableId === 'string' ? document.getElementById(tableId) : tableId;
+    if (!table || !table.querySelectorAll) return;
+    const q = query !== undefined ? query : _fileSearchQuery(table.id);
+    const narrow = _isNarrowFileTable(table);
+    table.classList.toggle('file-table-narrow', narrow);
+    _ensureNarrowDateSort(table);
+    table.querySelectorAll('tr[data-file]').forEach(tr => {
+        const name = tr.getAttribute('data-file');
+        const span = tr.querySelector('.file-name');
+        if (span) {
+            _fillFileName(span, name, q, narrow);
+            const head = span.querySelector('.fn-head');
+            const clipped = narrow && head && head.scrollWidth > head.clientWidth + 1;
+            if (clipped) span.setAttribute('data-hint', name);
+            else span.removeAttribute('data-hint');
+        }
+        tr.querySelectorAll('button[data-row-hint]').forEach(b => {
+            if (b.getAttribute('data-row-action').indexOf('select') === 0) return;
+            if (narrow) { if (!b.hasAttribute('data-hint')) b.setAttribute('data-hint', b.getAttribute('data-row-hint')); }
+            else if (b.getAttribute('data-hint') === b.getAttribute('data-row-hint')) b.removeAttribute('data-hint');
+        });
+    });
+}
+
+// The narrow table hides the Modified column, so its name header gets a small
+// date-sort button (shown only by the narrow container query). Added with DOM
+// calls as a sibling of the header's own sort button — never nested in it —
+// and re-added after each header rewrite.
+function _ensureNarrowDateSort(table) {
+    const th = table.querySelector('thead th');
+    if (!th || !th.classList.contains('sortable-th')) return;
+    let btn = th.querySelector('.sort-date-narrow');
+    if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sort-btn sort-date-narrow';
+        const icon = document.createElement('span');
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = '🕒';
+        const arrow = document.createElement('span');
+        arrow.className = 'sort-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        btn.appendChild(icon);
+        btn.appendChild(arrow);
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isReport = typeof AppState !== 'undefined' && AppState.currentMeasurementMode === 'report';
+            const fn = table.id === 'json-table' ? sortJsonTable : (isReport ? sortReportTable : sortFileTable);
+            fn('date');
+        });
+        th.appendChild(btn);
+    }
+    btn.setAttribute('aria-label', t('hint.sort_by_date', 'Click to sort by last modified date'));
+    btn.setAttribute('data-hint', t('hint.sort_by_date', 'Click to sort by last modified date'));
+    const arrow = btn.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = _fileSortArrow('date');
+}
+
+// One delegated listener for every file/JSON/report row (survives the
+// innerHTML rewrites). A row button runs its action; a click elsewhere on a
+// narrow row selects it (the Select button is visually hidden there). The
+// handlers keep their old names and signatures.
+function _fileRowClick(e) {
+    const table = e.target.closest ? e.target.closest('#file-table, #json-table') : null;
+    if (!table) return;
+    const tr = e.target.closest('tr[data-file]');
+    if (!tr || !table.contains(tr)) return;
+    const name = tr.getAttribute('data-file');
+    const sel = table.id === 'json-table' ? '#json-table' : '#file-table';
+    const btn = e.target.closest('button[data-row-action]');
+    if (btn && tr.contains(btn)) {
+        e.stopPropagation();
+        if (btn.disabled) return;
+        switch (btn.getAttribute('data-row-action')) {
+            case 'select': return sel === '#json-table' ? selectFile(name, btn, sel) : selectFile(name, btn);
+            case 'delete': return sel === '#json-table' ? deleteFile(name, btn, sel) : deleteFile(name, btn);
+            case 'edit': return sel === '#json-table' ? editFile(name, btn, sel) : editFile(name, btn);
+            case 'delete-subject': return deleteReportSubject(name, btn);
+            case 'edit-subject': return editReportSubject(name, btn);
+        }
+        return;
+    }
+    if (!_isNarrowFileTable(table)) return;           // wide: row clicks do nothing, as before
+    if (e.target.closest('a, input, select, textarea, button')) return;
+    const selBtn = tr.querySelector('button[data-row-action="select"]');
+    if (selBtn && !selBtn.disabled) selBtn.click();
+}
+
+let _fileTableObserver = null;
+function bindFileTableRows() {
+    if (bindFileTableRows._bound) return;
+    bindFileTableRows._bound = true;
+    document.addEventListener('click', _fileRowClick);
+    if (typeof ResizeObserver === 'undefined') return;
+    let raf = 0;
+    _fileTableObserver = new ResizeObserver(() => {
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+            raf = 0;
+            layoutFileTable('file-table');
+            layoutFileTable('json-table');
+        });
+    });
+    document.querySelectorAll('.file-table-container').forEach(c => _fileTableObserver.observe(c));
+    layoutFileTable('file-table');
+    layoutFileTable('json-table');
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindFileTableRows);
+    else bindFileTableRows();
 }
 
 function updateFileDisplay(curFile) {
@@ -970,27 +1271,21 @@ async function browseSavingLocation(changeToCalibrate = false, button = null, pa
                 // the row for a short window so the spinner stays up until the file
                 // is actually selectable.
                 //
-                // The name cell holds the filename PLUS an identity badge span
-                // (.file-identity, e.g. "Absorbance·—·%"), so its textContent is
-                // never equal to the bare filename — strip the badge before
-                // matching, mirroring filterTable(). A live CSV always carries
-                // metadata, so an exact-text match here would always miss and the
-                // file would never get selected.
+                // Match on the row's data-file, never the name cell's text: that
+                // cell also holds the identity chip (.file-identity), the narrow
+                // table's second-line date and any search highlight, so an
+                // exact-text match would always miss a live CSV.
                 let cell = null;
                 for (let attempt = 0; attempt < 10 && !cell; attempt++) {
                     await new Promise(resolve => setTimeout(resolve, 100));
-                    const nameCells = document.querySelectorAll("#file-table tr td:first-child");
-                    cell = Array.from(nameCells).find(td => {
-                        const badge = td.querySelector ? td.querySelector('.file-identity') : null;
-                        let name = td.textContent || '';
-                        if (badge) name = name.replace(badge.textContent || '', '');
-                        return name.trim() === fileName;
-                    });
+                    const rows = document.querySelectorAll("#file-table tr");
+                    const tr = Array.from(rows).find(r => _rowFileName(r) === fileName);
+                    cell = tr ? tr.querySelector('td') : null;
                 }
 
                 if (cell) {
                     const row = cell.closest("tr");
-                    const btn = row.querySelector("button");
+                    const btn = row.querySelector('button[data-row-action="select"]') || row.querySelector("button");
                     // Pass the button if present, otherwise the cell, so selectFile
                     // can still find the row to highlight.
                     await selectFile(fileName, btn || cell, "#file-table");
@@ -1035,6 +1330,19 @@ function blinkingItem(id, timeOut = 5000) {
 function scrollWhenVisible(elementId, duration = 500) {
     const target = document.getElementById(elementId);
     if (!target) return;
+
+    // Workbench (Rule.md §2.41): the page does not scroll, each pane does.
+    // Reveal the target inside its own pane and skip the centre-and-reassert
+    // loop below, which would fight the sticky chart.
+    if (typeof isWorkbenchLayout === 'function' && isWorkbenchLayout()) {
+        const reveal = () => requestAnimationFrame(() => revealInPane(target));
+        if (target.offsetParent !== null) { reveal(); return; }
+        const iv = setInterval(() => {
+            if (target.offsetParent !== null) { clearInterval(iv); reveal(); }
+        }, 100);
+        setTimeout(() => clearInterval(iv), duration);
+        return;
+    }
 
     // Helper to check if element is visible
     const isVisible = el =>

@@ -28,6 +28,7 @@ _VALID_MUSIC_SOURCES = {"radio", "youtube"}
 _VALID_CHART_DASH_MODES = {"none", "cycle"}
 _VALID_CHART_MARKER_MODES = {"auto", "always", "never"}
 _VALID_CHART_PALETTES = {"ramp", "distinct"}
+_VALID_UI_LAYOUTS = {"stacked", "workbench"}
 _HEX_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
 _VALID_LOOP_MODES = {"off", "one", "all"}
 
@@ -95,6 +96,13 @@ DEFAULTS = {
     # cadence the readout tracks a button press without the port ever going quiet
     # long enough for the idle reaper to drop it.
     "device_state_poll_ms": 1500,
+    # Write the gain and integration time an auto range picks into the device's
+    # configuration.json without being asked: after the panel's Auto, and after
+    # the device ranged by itself at power-on because the saved setting
+    # overflowed. On firmware with "holdreload" the write does not restart the
+    # board (so the fresh blank survives); without it nothing is auto-saved,
+    # because a restart would throw that blank away (Rule.md 2.35).
+    "device_autorange_autosave": True,
     # Which visual language the interface wears (Rule.md 2.34):
     #   "instrument" - the current design: photometric graphite + bromophenol blue,
     #                  flat hairline chrome, IBM Plex, sequential source ramp, the
@@ -104,6 +112,24 @@ DEFAULTS = {
     # A token override, not a second stylesheet; the class is stamped on <body> by
     # the index render so the page never flashes the other style.
     "ui_style": "instrument",
+    # How the centre of the page is laid out (Rule.md 2.41). Orthogonal to
+    # ui_style (look vs layout):
+    #   "stacked"   - one long scrolling column (the layout every release had).
+    #   "workbench" - viewport-height panes: controls on the left, the chart
+    #                 pinned at the top of the data stage on the right. Only
+    #                 applies at >= 1200x680 CSS px; smaller windows stack.
+    # Stamped on <body> by the index render, like ui_style, so it is a closed
+    # choice validated in save().
+    "ui_layout": "stacked",
+    # Workbench pane geometry (Rule.md 2.41), set by dragging the splitters and
+    # the collapse toggles rather than typed in: the control column width
+    # (CSS px, 320-720), the rail width (CSS px, 200-480, or None = the
+    # classic 23.5vw), and whether each pane is collapsed to its strip. The
+    # page re-clamps both widths to the window so the stage keeps >= 480 px.
+    "workbench_controls_width": 420,
+    "workbench_rail_width": None,
+    "workbench_rail_collapsed": False,
+    "workbench_controls_collapsed": False,
     "merge_directory_picker": False,
     "disable_popups": False,
     "default_concentration_unit": "ng/µL",
@@ -150,6 +176,21 @@ def _path():
     return os.path.join(state.script_dir, "user_settings.json")
 
 
+WB_CONTROLS_MIN, WB_CONTROLS_MAX = 320, 720
+WB_RAIL_MIN, WB_RAIL_MAX = 200, 480
+
+
+def _wb_width(value, lo=WB_CONTROLS_MIN, hi=WB_CONTROLS_MAX):
+    """A Workbench pane width as a clamped int, or None if it is not a
+    number. A bool is not a width (`int(True)` would be 1)."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return max(lo, min(hi, int(value)))
+    except (ValueError, TypeError):
+        return None
+
+
 def load() -> dict:
     settings = dict(DEFAULTS)
     path = _path()
@@ -162,6 +203,19 @@ def load() -> dict:
                     settings[k] = stored[k]
         except (json.JSONDecodeError, OSError):
             pass
+    # Both Workbench keys reach markup (a class name, a CSS length), so a
+    # hand-edited file is sanitised on the way in, not only in save().
+    w = _wb_width(settings.get("workbench_controls_width"))
+    settings["workbench_controls_width"] = DEFAULTS["workbench_controls_width"] if w is None else w
+    # None is a real value here (the 23.5vw default), anything else clamps.
+    rail = settings.get("workbench_rail_width")
+    settings["workbench_rail_width"] = (None if rail is None
+                                        else _wb_width(rail, WB_RAIL_MIN, WB_RAIL_MAX))
+    for k in ("workbench_rail_collapsed", "workbench_controls_collapsed"):
+        if not isinstance(settings.get(k), bool):
+            settings[k] = DEFAULTS[k]
+    layout = str(settings.get("ui_layout")).strip().lower()
+    settings["ui_layout"] = layout if layout in _VALID_UI_LAYOUTS else DEFAULTS["ui_layout"]
     return settings
 
 
@@ -253,6 +307,25 @@ def save(updates: dict) -> bool:
         style = str(updates["ui_style"]).strip().lower()
         if style in ("instrument", "classic"):
             current["ui_style"] = style
+    if "ui_layout" in updates:
+        layout = str(updates["ui_layout"]).strip().lower()
+        if layout in _VALID_UI_LAYOUTS:
+            current["ui_layout"] = layout
+    if "workbench_controls_width" in updates:
+        # Clamped, not rejected: below 320 the controller keypad and the
+        # reading form stop fitting; above 600 the chart stage gets too
+        # narrow on a 1200 px window. A non-number (or a bool) is ignored.
+        w = _wb_width(updates["workbench_controls_width"])
+        if w is not None:
+            current["workbench_controls_width"] = w
+    if "workbench_rail_width" in updates:
+        v = updates["workbench_rail_width"]
+        if v is None:
+            current["workbench_rail_width"] = None     # back to the default
+        else:
+            w = _wb_width(v, WB_RAIL_MIN, WB_RAIL_MAX)
+            if w is not None:
+                current["workbench_rail_width"] = w
 
     for bool_key in ("default_normalize", "default_split_sources",
                      "range_expanded_default", "export_expanded_default",
@@ -262,6 +335,8 @@ def save(updates: dict) -> bool:
                      "live_stream_enabled", "session_strip_enabled",
                      "keyboard_shortcuts_enabled",
                      "device_control_enabled", "device_link_enabled",
+                     "device_autorange_autosave",
+                     "workbench_rail_collapsed", "workbench_controls_collapsed",
                      "music_enabled", "music_shuffle"):
         if bool_key in updates:
             current[bool_key] = bool(updates[bool_key])

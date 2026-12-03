@@ -498,6 +498,84 @@ class TestUiStyle:
         assert user_settings.load()["ui_style"] == "classic"
 
 
+class TestUiLayout:
+    """`ui_layout` picks stacked vs Workbench (Rule.md §2.41). Stamped onto
+    <body> as a class by the index render, so it is a closed choice."""
+
+    def test_defaults_to_stacked(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        assert user_settings.load()["ui_layout"] == "stacked"
+
+    @pytest.mark.parametrize("value", ["stacked", "workbench"])
+    def test_accepts_known_layouts(self, tmp_path, monkeypatch, value):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"ui_layout": value})
+        assert user_settings.load()["ui_layout"] == value
+
+    def test_normalises_case_and_whitespace(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"ui_layout": " WorkBench "})
+        assert user_settings.load()["ui_layout"] == "workbench"
+
+    @pytest.mark.parametrize("bad", ["grid", "", None, 1, [], {},
+                                     "workbench layout-x"])
+    def test_rejects_unknown_layouts(self, tmp_path, monkeypatch, bad):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"ui_layout": "workbench"})
+        user_settings.save({"ui_layout": bad})
+        assert user_settings.load()["ui_layout"] == "workbench"
+
+
+class TestWorkbenchControlsWidth:
+    """`workbench_controls_width` is the Workbench control column in px,
+    clamped to 320–720 (out of range clamps, a non-number is ignored)."""
+
+    def test_defaults_to_420(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        assert user_settings.load()["workbench_controls_width"] == 420
+
+    @pytest.mark.parametrize("value,expected", [
+        (100, 320), (320, 320), (480, 480), ("500", 500), (600, 600),
+        (720, 720), (9999, 720), (-5, 320),
+    ])
+    def test_clamps(self, tmp_path, monkeypatch, value, expected):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"workbench_controls_width": value})
+        assert user_settings.load()["workbench_controls_width"] == expected
+
+    @pytest.mark.parametrize("bad", ["abc", None, [], {}, True, False, ""])
+    def test_ignores_non_numbers(self, tmp_path, monkeypatch, bad):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"workbench_controls_width": 500})
+        user_settings.save({"workbench_controls_width": bad})
+        assert user_settings.load()["workbench_controls_width"] == 500
+
+    @pytest.mark.parametrize("stored,expected", [
+        (9999, 720), (10, 320), ("450", 450), ("abc", 420), (True, 420),
+        (None, 420), ([], 420),
+    ])
+    def test_load_sanitises_a_hand_edited_value(self, tmp_path, monkeypatch, stored, expected):
+        # The value becomes a CSS length (--wb-controls-w), so a hand-edited
+        # file must not reach the page unclamped ("abcpx" breaks the grid).
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        _write_settings(tmp_path / "user_settings.json",
+                        {"workbench_controls_width": stored})
+        assert user_settings.load()["workbench_controls_width"] == expected
+
+
+class TestUiLayoutOnLoad:
+    """A hand-edited `ui_layout` is normalised or dropped by load()."""
+
+    @pytest.mark.parametrize("stored,expected", [
+        (" WorkBench ", "workbench"), ("grid", "stacked"), (None, "stacked"),
+        (1, "stacked"), ("stacked", "stacked"),
+    ])
+    def test_load_normalises(self, tmp_path, monkeypatch, stored, expected):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        _write_settings(tmp_path / "user_settings.json", {"ui_layout": stored})
+        assert user_settings.load()["ui_layout"] == expected
+
+
 class TestDeviceLinkSetting:
     """`device_link_enabled` is the controller's connection switch: whether the
     app may hold the serial port while the panel is open. Distinct from
@@ -548,6 +626,20 @@ class TestKeyboardShortcutsSetting:
         monkeypatch.setattr(state, "script_dir", str(tmp_path))
         user_settings.save({"keyboard_shortcuts_enabled": value})
         assert user_settings.load()["keyboard_shortcuts_enabled"] is expected
+
+
+class TestDeviceAutorangeAutosaveSetting:
+    """`device_autorange_autosave`: write an auto range's result to the device."""
+
+    def test_defaults_on(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        assert user_settings.load()["device_autorange_autosave"] is True
+
+    @pytest.mark.parametrize("value,expected", [(False, False), (True, True), (0, False), (1, True)])
+    def test_coerced_to_bool(self, tmp_path, monkeypatch, value, expected):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"device_autorange_autosave": value})
+        assert user_settings.load()["device_autorange_autosave"] is expected
 
 
 class TestBulkLineStyleSettings:
@@ -610,3 +702,60 @@ class TestBulkLineStyleSettings:
         user_settings.save({"chart_ramp_color": "#b85207"})
         user_settings.save({"chart_ramp_color": value})
         assert user_settings.load()["chart_ramp_color"] is None
+
+
+class TestWorkbenchRailWidth:
+    """`workbench_rail_width`: None (the 23.5vw default) or px clamped 200–480."""
+
+    def test_defaults_to_none(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        assert user_settings.load()["workbench_rail_width"] is None
+
+    @pytest.mark.parametrize("value,expected", [
+        (100, 200), (200, 200), (333, 333), ("300", 300), (480, 480), (9999, 480),
+    ])
+    def test_clamps(self, tmp_path, monkeypatch, value, expected):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"workbench_rail_width": value})
+        assert user_settings.load()["workbench_rail_width"] == expected
+
+    def test_none_resets_to_default(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"workbench_rail_width": 300})
+        user_settings.save({"workbench_rail_width": None})
+        assert user_settings.load()["workbench_rail_width"] is None
+
+    @pytest.mark.parametrize("bad", ["abc", True, False, [], {}])
+    def test_ignores_non_numbers(self, tmp_path, monkeypatch, bad):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        user_settings.save({"workbench_rail_width": 300})
+        user_settings.save({"workbench_rail_width": bad})
+        assert user_settings.load()["workbench_rail_width"] == 300
+
+    @pytest.mark.parametrize("stored,expected", [
+        (9999, 480), (5, 200), ("abc", None), (True, None), (None, None), (250, 250),
+    ])
+    def test_load_sanitises(self, tmp_path, monkeypatch, stored, expected):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        _write_settings(tmp_path / "user_settings.json", {"workbench_rail_width": stored})
+        assert user_settings.load()["workbench_rail_width"] == expected
+
+
+class TestWorkbenchCollapsed:
+    """The two collapse flags: booleans, default False, sanitised on load."""
+
+    @pytest.mark.parametrize("key", ["workbench_rail_collapsed", "workbench_controls_collapsed"])
+    def test_default_and_round_trip(self, tmp_path, monkeypatch, key):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        assert user_settings.load()[key] is False
+        user_settings.save({key: True})
+        assert user_settings.load()[key] is True
+        user_settings.save({key: False})
+        assert user_settings.load()[key] is False
+
+    @pytest.mark.parametrize("key", ["workbench_rail_collapsed", "workbench_controls_collapsed"])
+    @pytest.mark.parametrize("stored", ["yes", 1, None, [], {}])
+    def test_load_rejects_non_bools(self, tmp_path, monkeypatch, key, stored):
+        monkeypatch.setattr(state, "script_dir", str(tmp_path))
+        _write_settings(tmp_path / "user_settings.json", {key: stored})
+        assert user_settings.load()[key] is False

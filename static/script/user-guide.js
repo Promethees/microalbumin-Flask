@@ -516,6 +516,14 @@ class UserGuide {
      * Cleanup observers and intervals
      */
     cleanupObservers() {
+        if (this._paneScrollHandler) {
+            document.removeEventListener('scroll', this._paneScrollHandler, true);
+            this._paneScrollHandler = null;
+        }
+        if (this._paneScrollRaf) {
+            cancelAnimationFrame(this._paneScrollRaf);
+            this._paneScrollRaf = 0;
+        }
         if (this.resizeObserver) {
             this.resizeObserver.disconnect();
             this.resizeObserver = null;
@@ -775,6 +783,21 @@ class UserGuide {
                 this.resizeObserver.observe(document.body); // Watch body for major shifts
             }
 
+            // Follow the target when an inner pane scrolls (Workbench, Rule.md
+            // §2.41: the page does not scroll, its panes do, and `scroll` does
+            // not bubble — so listen at capture phase), at most once a frame.
+            // Harmless in the stacked layout, where window scroll already
+            // reaches this listener.
+            this._paneScrollRaf = 0;
+            this._paneScrollHandler = () => {
+                if (this._paneScrollRaf) return;
+                this._paneScrollRaf = requestAnimationFrame(() => {
+                    this._paneScrollRaf = 0;
+                    if (this.isActive) this.positionSpotlight(target, step);
+                });
+            };
+            document.addEventListener('scroll', this._paneScrollHandler, true);
+
             // Start Polling
             this.startPolling(target, step);
         };
@@ -791,9 +814,7 @@ class UserGuide {
 
         if (targetElement) {
             setupStepWithElement(targetElement);
-            if (step.scrollIntoView) {
-                targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
+            this._revealStepTarget(targetElement, step);
             this.updateTooltip(step, stepIndex);
         } else {
             // Show a placeholder tooltip while polling so the user can navigate
@@ -815,9 +836,7 @@ class UserGuide {
                 if (el) {
                     clearInterval(checkInterval);
                     setupStepWithElement(el);
-                    if (step.scrollIntoView) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
+                    this._revealStepTarget(el, step);
                     this.updateTooltip(step, stepIndex);
                 } else {
                     checkCount++;
@@ -831,6 +850,24 @@ class UserGuide {
 
             // Store interval to clear it if we stop/move
             this.waitInterval = checkInterval;
+        }
+    }
+
+    /**
+     * Bring a step's target into view. `scrollIntoView: true` steps centre it,
+     * as they always have. In the Workbench layout (Rule.md §2.41) every step
+     * is revealed — the stage reorders the chart above its parameters, so a
+     * step that never needed a scroll in the stacked page can start off-screen
+     * there. The stage's scroll-padding (the pinned chart's height) makes both
+     * calls land the target below the chart, never under it.
+     */
+    _revealStepTarget(el, step) {
+        // A target inside a collapsed Workbench pane: expand the pane first.
+        if (typeof ensureWorkbenchPaneOpen === 'function') ensureWorkbenchPaneOpen(el);
+        if (step.scrollIntoView) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (typeof isWorkbenchLayout === 'function' && isWorkbenchLayout()) {
+            el.scrollIntoView({ behavior: 'auto', block: 'nearest' });
         }
     }
 

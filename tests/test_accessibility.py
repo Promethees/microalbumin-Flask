@@ -294,14 +294,18 @@ def test_the_file_tables_keep_their_semantics_after_a_refresh():
 
     # 2.4.4 — three columns of identical "Select / Delete / Edit" say nothing
     # out of context, so each row button names its row.
-    for renderer in ('renderJsonRows', 'renderFileRows', 'renderReportRows'):
-        body = js[js.index('function %s' % renderer):]
+    # The three renderers share one row builder (Rule.md §2.39), so the
+    # guarantees are pinned there and each renderer must go through it.
+    def _fn(name):
+        body = js[js.index('function %s' % name):]
         nxt = body.find('\nfunction ')
-        body = body[:nxt if nxt != -1 else len(body)]
-        assert 'aria-label="${_rowBtnLabel(' in body, \
-            '%s: row buttons are unnamed' % renderer
-        assert 'aria-pressed=' in body, \
-            '%s: the selected row is marked by colour alone (1.4.1)' % renderer
+        return body[:nxt if nxt != -1 else len(body)]
+    assert 'aria-label="${_rowBtnLabel(' in _fn('_rowActionBtn'), 'row buttons are unnamed'
+    assert 'aria-pressed=' in _fn('_fileRowHtml'), \
+        'the selected row is marked by colour alone (1.4.1)'
+    for renderer in ('renderJsonRows', 'renderFileRows', 'renderReportRows'):
+        assert '_fileRowHtml(' in _fn(renderer), \
+            '%s: bypasses the shared, labelled row builder' % renderer
 
 
 # ── 1.1.1 Non-text Content ────────────────────────────────────────────────────

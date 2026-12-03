@@ -686,7 +686,8 @@ def test_controller_is_unavailable_during_a_session(client):
                  lambda: client.post('/device/calibration', json={'run': True}),
                  lambda: client.get('/device/uvchannel'),
                  lambda: client.post('/device/uvchannel', json={'channel': 'UVB'}),
-                 lambda: client.post('/device/sensor-settings/auto')):
+                 lambda: client.post('/device/sensor-settings/auto'),
+                 lambda: client.post('/device/sensor-settings/save-boot-range')):
         rv = call()
         assert rv.status_code == 409
         assert rv.get_json()['status'] == 'busy'
@@ -1352,12 +1353,17 @@ def test_auto_range_on_firmware_without_the_command_says_so():
     assert 'cannot auto range' in str(excinfo.value)
 
 
+def _autosave(on):
+    return patch('user_settings.load', return_value={'device_autorange_autosave': on})
+
+
 def test_auto_range_route_returns_the_fill(client):
-    with patch.object(device_link.link, 'auto_range',
-                      return_value={'fill': [0.5], 'on': ['UVA']}):
+    with _autosave(False), patch.object(device_link.link, 'auto_range',
+                                        return_value={'fill': [0.5], 'on': ['UVA']}):
         rv = client.post('/device/sensor-settings/auto')
     assert rv.status_code == 200
-    assert rv.get_json() == {'status': 'success', 'fill': [0.5], 'on': ['UVA']}
+    assert rv.get_json() == {'status': 'success', 'fill': [0.5], 'on': ['UVA'],
+                             'saved': None, 'save_error': None}
 
 
 def test_auto_range_route_surfaces_the_refusal(client):
@@ -1366,3 +1372,96 @@ def test_auto_range_route_surfaces_the_refusal(client):
         rv = client.post('/device/sensor-settings/auto')
     assert rv.status_code == 502
     assert rv.get_json()['message'] == 'too bright'
+
+
+# ── saving an auto range without a restart ───────────────────────────────────
+# A write to CIRCUITPY restarts the board, and a restart throws away the blank
+# the Auto pass just took. HOLDRELOAD: holds the reload off around the write.
+
+def test_hold_reload_sends_the_seconds_with_the_long_budget():
+    link = FakeLink(["ACK_HOLDRELOAD 10"])
+    assert link.hold_reload(10) is True
+    assert link.sent == ['HOLDRELOAD:10']
+    assert link.options[0] == {'timeout': device_link.HOLDRELOAD_TIMEOUT}
+
+
+def test_hold_reload_on_firmware_without_it_is_false():
+    assert FakeLink(["ERR_UNKNOWN"]).hold_reload() is False
+
+
+def test_parse_state_reads_the_boot_range_flag():
+    assert device_link.parse_state("STATE arboot=1;mode=MEASURE")['arboot'] == 1
+
+
+def test_auto_then_saves_in_place_when_autosave_is_on(client, drive):
+    calls = []
+    with _autosave(True), \
+         patch.object(device_config, 'find_device_root', return_value=str(drive)), \
+         patch.object(device_link.link, 'auto_range', return_value={'fill': [0.71], 'on': []}), \
+         patch.object(device_link.link, 'hold_reload',
+                      side_effect=lambda *a: calls.append('hold') or True), \
+         patch.object(device_link.link, 'sensor_config',
+                      side_effect=lambda: calls.append('senscfg') or
+                      {'gain_sensor_0': 'max', 'itime_sensor_0': '100ms'}), \
+         patch.object(device_link.link, 'close') as close:
+        rv = client.post('/device/sensor-settings/auto')
+    body = rv.get_json()
+    assert body['saved'] == {'gain_sensor_0': 'max', 'itime_sensor_0': '100ms'}
+    assert device_config.read_configuration(str(drive))['gain_sensor_0'] == 'max'
+    # Held BEFORE the keys are read and the file written, and the link kept:
+    # nothing restarts.
+    assert calls == ['hold', 'senscfg']
+    close.assert_not_called()
+
+
+def test_auto_never_falls_back_to_a_restarting_save(client, drive):
+    """Old firmware cannot hold its reload; a write would restart it and lose the
+    blank the operator just took, so nothing is written on their behalf."""
+    before = (drive / device_config.CONFIGURATION_FILE).read_text()
+    with _autosave(True), \
+         patch.object(device_config, 'find_device_root', return_value=str(drive)), \
+         patch.object(device_link.link, 'auto_range', return_value={'fill': [0.71], 'on': []}), \
+         patch.object(device_link.link, 'hold_reload', return_value=False):
+        body = client.post('/device/sensor-settings/auto').get_json()
+    assert body['saved'] is None and 'restart' in body['save_error']
+    assert (drive / device_config.CONFIGURATION_FILE).read_text() == before
+
+
+def test_auto_with_autosave_off_does_not_touch_the_drive(client):
+    with _autosave(False), \
+         patch.object(device_link.link, 'auto_range', return_value={'fill': [0.71], 'on': []}), \
+         patch.object(device_link.link, 'hold_reload') as hold:
+        body = client.post('/device/sensor-settings/auto').get_json()
+    hold.assert_not_called()
+    assert body['saved'] is None and body['save_error'] is None
+
+
+def test_boot_range_is_saved_while_the_device_still_runs_it(client, drive):
+    with _autosave(True), \
+         patch.object(device_config, 'find_device_root', return_value=str(drive)), \
+         patch.object(device_link.link, 'state', return_value={'arboot': 1}), \
+         patch.object(device_link.link, 'hold_reload', return_value=True), \
+         patch.object(device_link.link, 'sensor_config',
+                      return_value={'gain_sensor_0': 'high', 'itime_sensor_0': '600ms'}):
+        rv = client.post('/device/sensor-settings/save-boot-range')
+    assert rv.status_code == 200
+    assert device_config.read_configuration(str(drive))['itime_sensor_0'] == '600ms'
+
+
+def test_boot_range_save_refused_once_the_operator_changed_the_setting(client, drive):
+    """arboot drops on any keypad or host change: what runs is then theirs, and
+    not this route's to write."""
+    before = (drive / device_config.CONFIGURATION_FILE).read_text()
+    with _autosave(True), \
+         patch.object(device_config, 'find_device_root', return_value=str(drive)), \
+         patch.object(device_link.link, 'state', return_value={'arboot': 0}):
+        rv = client.post('/device/sensor-settings/save-boot-range')
+    assert rv.status_code == 409
+    assert (drive / device_config.CONFIGURATION_FILE).read_text() == before
+
+
+def test_boot_range_save_refused_with_autosave_off(client):
+    with _autosave(False), patch.object(device_link.link, 'state') as state_call:
+        rv = client.post('/device/sensor-settings/save-boot-range')
+    assert rv.status_code == 409
+    state_call.assert_not_called()

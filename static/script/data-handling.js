@@ -1137,7 +1137,7 @@ async function editReportSubject(subjectName, button) {
             loadReportItems(effectiveName);
         }
     } catch (e) {
-        Swal.fire('Error', e.message, 'error');
+        Swal.fire({ title: 'Error', text: e.message, icon: 'error' });
     }
 }
 
@@ -1276,7 +1276,7 @@ function deleteReportSubject(subjectName, button) {
             }
             await refreshReportSubjects();
         } catch (e) {
-            Swal.fire('Error', e.message, 'error');
+            Swal.fire({ title: 'Error', text: e.message, icon: 'error' });
         }
     });
 }
@@ -1292,7 +1292,7 @@ async function copyReportSubject(subjectName) {
         if (data.status !== 'success') throw new Error(data.message || 'Copy failed');
         await refreshReportSubjects();
     } catch (e) {
-        Swal.fire('Error', e.message, 'error');
+        Swal.fire({ title: 'Error', text: e.message, icon: 'error' });
     }
 }
 
@@ -1807,10 +1807,11 @@ function showMergeSubjectsModal() {
     const table = document.getElementById("file-table");
     const rows = table.querySelectorAll("tr");
     const subjects = [];
-    rows.forEach((row, index) => {
-        if (index === 0) return;
-        const cell = row.querySelector("td");
-        if (cell && cell.textContent.trim()) subjects.push(cell.textContent.trim());
+    rows.forEach((row) => {
+        // data-file holds the subject name; the cell's text also carries the
+        // narrow table's second-line date.
+        const name = row.getAttribute('data-file');
+        if (name && name.trim()) subjects.push(name.trim());
     });
 
     if (subjects.length < 2) {
@@ -1874,7 +1875,7 @@ function showMergeSubjectsModal() {
             if (data.status !== 'success') throw new Error(data.message || 'Merge failed');
             await refreshReportSubjects();
         } catch (e) {
-            Swal.fire('Error', e.message, 'error');
+            Swal.fire({ title: 'Error', text: e.message, icon: 'error' });
         }
     });
 }
@@ -2075,17 +2076,27 @@ function renderTurnCalTable() {
         const turn = row['Timestamp'];  // Turn index (renamed to Timestamp on read)
         const storeKey = `turn-con-${fileKey}-${turn}`;
         const saved = localStorage.getItem(storeKey) || '';
-        html += `<tr><td>${turn}</td>`;
+        html += `<tr><td>${_escHtml(turn)}</td>`;
         for (let s = 1; s <= n; s++) {
             const v = row['Value:' + s];
-            html += `<td>${isVal(v) ? v : '—'}</td>`;
+            html += `<td>${isVal(v) ? _escHtml(v) : '—'}</td>`;
         }
-        html += `<td><input type="number" class="turn-con-input" data-turn="${turn}"
-                 value="${saved}" min="0" style="width:8ch;"
-                 onchange="localStorage.setItem('${storeKey}', this.value)"></td></tr>`;
+        // The store key embeds the file name, so it goes in a data attribute
+        // (read back by one delegated listener), never into an inline handler:
+        // a Turn CSV named `x" autofocus onfocus="…` was script (Rule.md §2.39).
+        html += `<td><input type="number" class="turn-con-input" data-turn="${_attr(turn)}"
+                 data-store-key="${_attr(storeKey)}"
+                 value="${_attr(saved)}" min="0" style="width:8ch;"></td></tr>`;
     });
     html += '</tbody>';
     table.innerHTML = html;
+    if (!table._eokTurnStoreBound) {
+        table._eokTurnStoreBound = true;
+        table.addEventListener('change', (e) => {
+            const inp = e.target.closest ? e.target.closest('input.turn-con-input[data-store-key]') : null;
+            if (inp) localStorage.setItem(inp.getAttribute('data-store-key'), inp.value);
+        });
+    }
 }
 
 // Build and send turn-based point calibration files (Concentration,Value). The
@@ -2406,7 +2417,7 @@ async function createCsvFile() {
             });
         }
     } catch (e) {
-        Swal.fire(t('common.error', 'Error'), e.message, 'error');
+        Swal.fire({ title: t('common.error', 'Error'), text: e.message, icon: 'error' });
     } finally {
         if (typeof window.hideSpinner === 'function') window.hideSpinner();
     }

@@ -93,20 +93,23 @@ const folders = JSON.parse(process.env.EOK_FOLDERS);
 ctx._renderFolderList('x', folders);
 const unhtml = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const paths = [...container.innerHTML.matchAll(/data-path="([^"]*)"/g)].map(m => unhtml(m[1]));
-// The inline onclick handlers must still parse as JS once the HTML parser
-// has decoded the attribute.
-const handlers = [...container.innerHTML.matchAll(/onclick="([^"]*)"/g)].map(m => unhtml(m[1]));
+// No inline handlers any more (Rule.md §2.39): the real name rides in
+// data-folder and one delegated listener dispatches it. Drive that listener
+// with a fake event per action and check each handler gets the real name.
+const names = [...container.innerHTML.matchAll(/data-folder="([^"]*)"/g)].map(m => unhtml(m[1]));
+const handlers = [...container.innerHTML.matchAll(/ on[a-z]+="/g)];
 const calls = [];
-const hctx = {
-    selectDataFolder: (n) => calls.push(n), renameDataFolder: (n) => calls.push(n),
-    deleteDataFolder: (n) => calls.push(n),
-    event: { stopPropagation() {} },
-};
-vm.createContext(hctx);
-for (const h of handlers) {
-    vm.runInContext(`(function(){ ${h} }).call({ dataset: {}, closest: () => ({ dataset: {} }) })`, hctx);
-}
-process.stdout.write(JSON.stringify({ paths, calls }));
+ctx.selectDataFolder = (n, p) => calls.push([n, p]);
+ctx.renameDataFolder = (n, p) => calls.push([n, p]);
+ctx.deleteDataFolder = (n, p) => calls.push([n, p]);
+names.forEach((n, i) => {
+    const item = { getAttribute: a => a === 'data-folder' ? n : paths[i] };
+    for (const act of ['select', 'rename', 'delete']) {
+        const actEl = { getAttribute: () => act, closest: () => item };
+        ctx._folderItemClick({ target: { closest: () => actEl }, stopPropagation() {} });
+    }
+});
+process.stdout.write(JSON.stringify({ paths, calls, names, inline: handlers.length }));
 """
 
 
@@ -120,7 +123,9 @@ def test_folder_with_apostrophe_or_backslash_keeps_its_real_path():
     assert r['paths'] == [f['path'] for f in folders]
     # Each folder has select, rename and delete handlers; each receives the
     # real name back.
-    assert r['calls'] == [f['name'] for f in folders for _ in range(3)]
+    assert r['names'] == [f['name'] for f in folders]
+    assert r['inline'] == 0
+    assert r['calls'] == [[f['name'], f['path']] for f in folders for _ in range(3)]
 
 
 # ---------------------------------------------------------------------------

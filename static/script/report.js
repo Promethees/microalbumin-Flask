@@ -177,11 +177,11 @@ const REPORT_ALGO_CHOICES = [
 function _fullPointTpEntryHtml(filename, timePoints) {
     return `<div class="point-tp-entry" style="border:1px solid #e2e8f0; border-radius:5px; padding:6px; margin-bottom:6px;">
         <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">
-            <select class="point-timepoint-select" data-filename="${_attr(filename)}" onchange="updatePointPreview('${_esc(filename)}')" style="flex:1;">
+            <select class="point-timepoint-select" data-filename="${_attr(filename)}" data-report-act="point-preview" data-report-file="${_attr(filename)}" style="flex:1;">
                 <option value="">All time points</option>
                 ${timePoints.map(tp => `<option value="${_attr(tp)}">${_escHtml(tp)}</option>`).join('')}
             </select>
-            <button type="button" class="point-tp-remove" onclick="removePointTimePoint(this, '${_esc(filename)}')" data-hint="Remove time point"
+            <button type="button" class="point-tp-remove" data-report-act="point-tp-remove" data-report-file="${_attr(filename)}" data-hint="Remove time point"
                 style="border:none; background:#fdecea; color:#c0392b; border-radius:4px; cursor:pointer; padding:2px 8px;">✕</button>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:5px; font-size:0.7rem;">
@@ -1135,7 +1135,7 @@ async function generateReportExcelFromCurrent(reportTitle, options = {}) {
 
     } catch (e) {
         console.error(e);
-        Swal.fire('Error', 'Excel export failed: ' + e.message, 'error');
+        Swal.fire({ title: 'Error', text: 'Excel export failed: ' + e.message, icon: 'error' });
     } finally {
         window.hideSpinner();
     }
@@ -1174,11 +1174,7 @@ async function exportToReport() {
         ? (document.getElementById('report-subject-select')?.value || '').trim()
         : (document.getElementById('report-subject-name')?.value || '').trim();
     if (!subject) {
-        Swal.fire(
-            'Subject Required',
-            saveMode === 'existing' ? 'Please select an existing subject.' : 'Please enter a name for the new subject.',
-            'warning'
-        );
+        Swal.fire({ title: 'Subject Required', text: saveMode === 'existing' ? 'Please select an existing subject.' : 'Please enter a name for the new subject.', icon: 'warning' });
         return;
     }
 
@@ -1212,13 +1208,13 @@ async function exportToReport() {
 
         const result = await response.json();
         if (result.status === 'success') {
-            Swal.fire('Export Successful', result.message, 'success');
+            Swal.fire({ title: 'Export Successful', text: result.message, icon: 'success' });
             if (saveMode === 'new') loadReportSubjectsForPicker();
         } else {
             throw new Error(result.message);
         }
     } catch (e) {
-        Swal.fire('Export Failed', e.message, 'error');
+        Swal.fire({ title: 'Export Failed', text: e.message, icon: 'error' });
     } finally {
         window.hideSpinner();
     }
@@ -1358,7 +1354,7 @@ async function loadReportItems(subject) {
                             <div class="point-tp-list" data-filename="${_attr(item.filename)}">
                                 ${_fullPointTpEntryHtml(item.filename, timePoints)}
                             </div>
-                            <button type="button" onclick="addPointTimePoint('${_esc(item.filename)}')"
+                            <button type="button" data-report-act="point-tp-add" data-report-file="${_attr(item.filename)}"
                                 style="margin-top:4px; padding:3px 10px; border:1px solid #3498db; background:#eaf4fc; color:#2980b9; border-radius:5px; cursor:pointer; font-size:0.8rem;">+ Add time point</button>
                         </div>
                         ${calAxisHtml}
@@ -1424,7 +1420,7 @@ async function loadReportItems(subject) {
                                         style="width: 6em;"
                                         class="report-window-size-input"
                                         data-item="${_attr(item.filename)}"
-                                        onchange="updateReportWindowSize('${_esc(item.filename)}', this.value)"
+                                        data-report-act="window-size" data-report-file="${_attr(item.filename)}"
                                     >
                                 </div>
                                 ` : ''}
@@ -1444,7 +1440,7 @@ async function loadReportItems(subject) {
                                 ${isKinetics ? `
                                 <div class="control-group derived-quantity-group hidden">
                                     <label>Derived concentration from</label>
-                                    <select class="derived-quantity-select" data-item="${_attr(item.filename)}" onchange="updateReportDerivedQuantity('${_esc(item.filename)}', this.value)">
+                                    <select class="derived-quantity-select" data-item="${_attr(item.filename)}" data-report-act="derived-quantity" data-report-file="${_attr(item.filename)}">
                                         <option value="maxrate" selected>maxRate</option>
                                         <option value="slope">Slope</option>
                                         <option value="sat">Saturation</option>
@@ -1639,7 +1635,14 @@ async function initItemPreview(item, itemID, preloaded = null, calType = null) {
                     lbl.style.alignItems = 'center';
                     lbl.style.gap = '4px';
                     lbl.style.cursor = 'pointer';
-                    lbl.innerHTML = `<input type="checkbox" checked onchange="updateReportPreview('${_esc(item.filename)}', ${i}, this.checked)"> S${i}`;
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.checked = true;
+                    cb.setAttribute('data-report-act', 'trace');
+                    cb.setAttribute('data-report-file', item.filename);
+                    cb.setAttribute('data-report-source', String(i));
+                    lbl.appendChild(cb);
+                    lbl.appendChild(document.createTextNode(` S${i}`));
                     traceGroup.appendChild(lbl);
                 }
             }
@@ -2120,7 +2123,7 @@ async function finalizeReport() {
     } catch (e) {
         window.hideSpinner();
         console.error(e);
-        Swal.fire('Error', 'Failed to generate report: ' + e.message, 'error');
+        Swal.fire({ title: 'Error', text: 'Failed to generate report: ' + e.message, icon: 'error' });
     }
 }
 
@@ -2430,7 +2433,7 @@ async function deleteReportItem(btn) {
                 '<p style="color: #666;">No items found in this subject folder.</p>';
         }
     } catch (e) {
-        Swal.fire('Error', e.message, 'error');
+        Swal.fire({ title: 'Error', text: e.message, icon: 'error' });
     } finally {
         window.hideSpinner();
     }
@@ -2780,8 +2783,32 @@ async function finalizeReportExcel() {
 
     } catch (e) {
         console.error(e);
-        Swal.fire('Error', 'Failed to export as Excel: ' + e.message, 'error');
+        Swal.fire({ title: 'Error', text: 'Failed to export as Excel: ' + e.message, icon: 'error' });
     } finally {
         window.hideSpinner();
     }
 }
+
+
+// Report-card controls carry their file name in data-report-file and their
+// action in data-report-act; one delegated listener per event type dispatches
+// to the unchanged handlers — never an inline handler (Rule.md §2.39).
+function _reportActEvent(e) {
+    const el = e.target.closest ? e.target.closest('[data-report-act]') : null;
+    if (!el) return;
+    const act = el.getAttribute('data-report-act');
+    const fn = el.getAttribute('data-report-file');
+    if (e.type === 'click') {
+        if (act === 'point-tp-remove') return removePointTimePoint(el, fn);
+        if (act === 'point-tp-add') return addPointTimePoint(fn);
+        return;
+    }
+    switch (act) {
+        case 'point-preview': return updatePointPreview(fn);
+        case 'window-size': return updateReportWindowSize(fn, el.value);
+        case 'derived-quantity': return updateReportDerivedQuantity(fn, el.value);
+        case 'trace': return updateReportPreview(fn, Number(el.getAttribute('data-report-source')), el.checked);
+    }
+}
+document.addEventListener('click', _reportActEvent);
+document.addEventListener('change', _reportActEvent);

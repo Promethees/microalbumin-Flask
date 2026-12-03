@@ -205,7 +205,7 @@ function editFile(fileName, button, tableSelector = "#file-table") {
         }
 
         const row = $(button).closest("tr");
-        const deleteBtn = row.find("button:contains('Delete')");
+        const deleteBtn = row.find('button[data-row-action="delete"]');
         deleteBtn.prop('disabled', true).addClass('disabled').attr('aria-disabled', 'true');
 
         let editMode = tableSelector === '#file-table' ? 'table' : 'graphic'; // Default mode depend on selected table
@@ -552,9 +552,9 @@ function editFile(fileName, button, tableSelector = "#file-table") {
                                             font-size: 0.85em; font-weight: bold; white-space: nowrap;">
                                             ${escapeHtml(col)}
                                             ${isValueCol ? `
-                                                <span class="move-col-btn" onclick="moveColumn('${_esc(col)}', -1)" style="cursor: pointer; margin-left: 5px;">(&lt;)</span>
-                                                <span class="move-col-btn" onclick="moveColumn('${_esc(col)}', 1)" style="cursor: pointer; margin-left: 5px;">(&gt;)</span>
-                                                <span class="remove-col-btn" onclick="removeColumn('${_esc(col)}')" style="color: red; cursor: pointer; font-weight: bold; margin-left: 5px;">(-)</span>
+                                                <span class="move-col-btn" data-col="${_attr(col)}" data-col-act="left" style="cursor: pointer; margin-left: 5px;">(&lt;)</span>
+                                                <span class="move-col-btn" data-col="${_attr(col)}" data-col-act="right" style="cursor: pointer; margin-left: 5px;">(&gt;)</span>
+                                                <span class="remove-col-btn" data-col="${_attr(col)}" data-col-act="remove" style="color: red; cursor: pointer; font-weight: bold; margin-left: 5px;">(-)</span>
                                             ` : ''}
                                         </th>`;
                 }).join('')}
@@ -1222,13 +1222,27 @@ function editFile(fileName, button, tableSelector = "#file-table") {
                             if (response.status === 'success') {
                                 let textMsg;
                                 if (fileName !== newFileName) {
-                                    row.find("td:first").text(newFileName);
-                                    // .attr() sets the attribute directly (no HTML parse), so
-                                    // only the JS string needs quoting: JSON.stringify does it.
-                                    const nameArg = JSON.stringify(newFileName);
-                                    row.find("button:contains('Select')").attr('onclick', `selectFile(${nameArg}, this, '${tableSelector}')`);
-                                    row.find("button:contains('Edit')").attr('onclick', `editFile(${nameArg}, this, '${tableSelector}')`);
-                                    row.find("button:contains('Delete')").attr('onclick', `deleteFile(${nameArg}, this, '${tableSelector}')`);
+                                    // The row's name lives in data-file and the delegated
+                                    // listener reads it on every click, so renaming the
+                                    // row is one attribute — no handler is rewritten.
+                                    row.attr('data-file', newFileName);
+                                    const nameSpan = row.find('.file-name').get(0);
+                                    if (nameSpan) {
+                                        delete nameSpan._eokFileNameKey;
+                                        nameSpan.textContent = newFileName;
+                                    } else {
+                                        row.find("td:first").text(newFileName);
+                                    }
+                                    row.find('button[data-row-action]').each(function () {
+                                        for (const a of ['aria-label', 'data-row-hint', 'data-hint']) {
+                                            const v = this.getAttribute(a);
+                                            if (v && v.endsWith(' ' + fileName)) {
+                                                this.setAttribute(a, v.slice(0, -fileName.length) + newFileName);
+                                            }
+                                        }
+                                    });
+                                    if (typeof _invalidateTable === 'function') _invalidateTable(tableSelector.replace('#', ''));
+                                    if (typeof layoutFileTable === 'function') layoutFileTable(tableSelector.replace('#', ''));
                                     textMsg = `File ${fileName} renamed to ${newFileName} and content updated successfully.`;
                                 } else {
                                     textMsg = `File ${fileName} content updated successfully.`;
@@ -1455,9 +1469,9 @@ function renumberValueColumns(table) {
             const newName = `Value:${valueCount}`;
             th.innerHTML = `
                 ${newName}
-                <span class="move-col-btn" onclick="moveColumn('${newName}', -1)" style="cursor: pointer; margin-left: 5px;">(&lt;)</span>
-                <span class="move-col-btn" onclick="moveColumn('${newName}', 1)" style="cursor: pointer; margin-left: 5px;">(&gt;)</span>
-                <span class="remove-col-btn" onclick="removeColumn('${newName}')" style="color: red; cursor: pointer; font-weight: bold; margin-left: 5px;">(-)</span>
+                <span class="move-col-btn" data-col="${newName}" data-col-act="left" style="cursor: pointer; margin-left: 5px;">(&lt;)</span>
+                <span class="move-col-btn" data-col="${newName}" data-col-act="right" style="cursor: pointer; margin-left: 5px;">(&gt;)</span>
+                <span class="remove-col-btn" data-col="${newName}" data-col-act="remove" style="color: red; cursor: pointer; font-weight: bold; margin-left: 5px;">(-)</span>
             `;
 
             // Update data-col attribute for all cells in this column
@@ -1503,3 +1517,17 @@ function swapColumns(table, i, j) {
     });
 }
 
+
+
+// Editor column buttons: the column name (a CSV header) rides in data-col and
+// one delegated listener dispatches — never an inline handler (Rule.md §2.39).
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest ? e.target.closest('[data-col-act][data-col]') : null;
+    if (!btn) return;
+    const col = btn.getAttribute('data-col');
+    switch (btn.getAttribute('data-col-act')) {
+        case 'left': return moveColumn(col, -1);
+        case 'right': return moveColumn(col, 1);
+        case 'remove': return removeColumn(col);
+    }
+});

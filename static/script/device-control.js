@@ -314,6 +314,9 @@ function setDeviceControlStatus(kind, text) {
         deviceUvChannels = null;
         deviceSensorCfg = null;
         deviceSensorCfgSeen = null;
+        // The device that comes back may have rebooted into a fresh power-on
+        // auto range, which is worth one more attempt.
+        deviceBootRangeSaveTried = false;
     }
 }
 
@@ -1031,6 +1034,21 @@ function deviceSupportsAutoRange(state) {
 
 let deviceAutoRangePending = false;
 
+// Whether an auto range's result is written to the device unasked
+// (device_autorange_autosave). The server checks it too; this only decides
+// whether the panel asks.
+function deviceAutorangeAutosaveOn() {
+    return typeof USER_SETTINGS === 'undefined' || USER_SETTINGS.device_autorange_autosave !== false;
+}
+
+function deviceSupportsHoldReload(state) {
+    return (state.caps || []).indexOf('holdreload') !== -1;
+}
+
+// One attempt per connection at saving a power-on auto range (STATE arboot=1).
+// A failure is said once and left to the Save button, not retried every poll.
+let deviceBootRangeSaveTried = false;
+
 function renderDeviceSensorConfig(state) {
     const panel = document.getElementById('devctl-sensorcfg');
     if (!panel) return;
@@ -1072,6 +1090,33 @@ function renderDeviceSensorConfig(state) {
     // are reaching for it.
     $disabled('devctl-sensorcfg-save',
         !deviceSensorCfg.drive || !unsaved || !keys.length);
+
+    // The device ranged by itself at power-on because the saved setting
+    // overflowed, and cannot write the file. Save it for the operator — once,
+    // restart-free (holdreload), and only while the drive and the setting allow.
+    if (state.arboot === 1 && unsaved && deviceSensorCfg.drive && !deviceBootRangeSaveTried
+            && deviceAutorangeAutosaveOn() && deviceSupportsHoldReload(state)) {
+        deviceBootRangeSaveTried = true;
+        saveDeviceBootRange();
+    }
+}
+
+async function saveDeviceBootRange() {
+    try {
+        const res = await fetch('/device/sensor-settings/save-boot-range', { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'success') {
+            forgetDeviceSensorConfig();
+            showAutoRangeResult(t('devctl.sensorcfg_boot_saved',
+                'The saved setting overflowed at power-on, so the device auto-ranged. Saved {setting} to the device.')
+                .replace('{setting}', describeSensorSettings(data.saved || {})), false);
+            return;
+        }
+        showAutoRangeResult(`${t('devctl.sensorcfg_boot_unsaved',
+            'The saved setting overflowed at power-on, so the device auto-ranged. Save to device to keep it.')} ${data.message || ''}`.trim(), true);
+    } catch (err) {
+        // The poll reports a lost device; nothing to add here.
+    }
 }
 
 // "med · 500ms" on a single-sensor build, "sensor_0 med · 500ms" where there is
@@ -1151,8 +1196,10 @@ async function autoRangeDevice() {
         if (data.status === 'success') {
             forgetDeviceSensorConfig();
             const fills = data.fill || [];
+            const unsaved = !data.saved && !!data.save_error;
             const dim = fills.some(fill => fill < AUTO_RANGE_DIM_FILL);
-            showAutoRangeResult(describeAutoRange(fills, data.on || []), dim);
+            showAutoRangeResult(describeAutoRange(fills, data.on || [], data.saved, data.save_error),
+                dim || unsaved);
             return;
         }
         showAutoRangeResult('', false);
@@ -1179,14 +1226,24 @@ const AUTO_RANGE_DIM_FILL = 0.1;
 
 // "74%" on the single-sensor build; "180: 74%", "UVA: 50%", or
 // "0: 74% · 2: 71%" where the device names what it ranged (the "on" list).
-function describeAutoRange(fills, on) {
+//
+// `saved` is what the server wrote to configuration.json (auto-save on), or
+// null; `saveError` says why an attempted save did not happen.
+function describeAutoRange(fills, on, saved, saveError) {
     const parts = fills.map((fill, i) => {
         const pct = `${Math.round(fill * 100)}%`;
         return on[i] ? `${on[i]}: ${pct}` : pct;
     });
-    let text = t('devctl.sensorcfg_auto_done',
-        'Ranged at {fill} of full scale and re-blanked there. Save to device to keep it.')
+    let text = (saved
+        ? t('devctl.sensorcfg_auto_done_saved',
+            'Ranged at {fill} of full scale, re-blanked there, and saved to the device.')
+        : t('devctl.sensorcfg_auto_done',
+            'Ranged at {fill} of full scale and re-blanked there. Save to device to keep it.'))
         .replace('{fill}', parts.join(' \u00b7 ') || '\u2014');
+    if (!saved && saveError) {
+        text += ' ' + t('devctl.sensorcfg_auto_not_saved', 'Not saved automatically: {reason}')
+            .replace('{reason}', saveError);
+    }
     if (fills.some(fill => fill < AUTO_RANGE_DIM_FILL)) {
         text += ' ' + t('devctl.sensorcfg_auto_dim',
             'The light is dim even at the most sensitive setting — check the LED and the cuvette.');

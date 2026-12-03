@@ -22,6 +22,10 @@
     /* ---- neutrals: cool photometric graphite (light mode values) ---- */
     --bg: #eef1f2;
     --panel: #ffffff;
+    /* An opaque panel for a surface that content scrolls UNDER (the pinned
+       Workbench chart, §2.41). Equal to --panel wherever --panel is opaque;
+       classic's --panel is 80 % alpha, so it restates the composite. */
+    --panel-solid: #ffffff;
     --well: #fbfcfc;
     --hairline: #d5dbde;
     --hairline-soft: #e6eaec;
@@ -128,6 +132,7 @@
 body.dark {
     --bg: #0e1113;
     --panel: #14181b;
+    --panel-solid: #14181b;
     --well: #0a0d0f;
     --hairline: #262c31;
     --hairline-soft: #1b2024;
@@ -2225,6 +2230,13 @@ body.dark #session-paused-badge {
     #reading-control-fab .reading-fab-btn,
     #measure-point-fab .reading-fab-btn {
         padding: 9px 12px;
+    }
+
+    /* Four items do not fit a phone-width bar: the live-data action drops to
+       its icon (its aria-label still names it). */
+    #reading-control-fab .reading-fab-live .reading-fab-label,
+    #measure-point-fab .reading-fab-live .reading-fab-label {
+        display: none;
     }
 }
 
@@ -5874,6 +5886,611 @@ body.dark #run-script-btn:enabled {
 }
 
 /* ==========================================================================
+   WORKBENCH LAYOUT (ui_layout) — Rule.md §2.41
+
+   An opt-in LAYOUT axis, orthogonal to ui_style (the LOOK axis, §2.34), so
+   every rule here is shared by instrument and classic and lives OUTSIDE the
+   generated classic layer (a rule inside the markers is overwritten by the next
+   regeneration). Tokens only: the --wb-* properties below are lengths, not
+   colours, so they stay here rather than in the token block.
+
+   Stacked (the default) renders exactly as before: the two wrappers are
+   display: contents and the jump bar is not laid out. Workbench applies only
+   on a wide, tall window; below the breakpoint nothing here matches and the
+   page is the stacked layout again, live, with no reload.
+
+   Never give #wb-controls / #wb-stage a transform, filter, backdrop-filter or
+   contain: the position: fixed FABs inside #wb-controls would re-anchor.
+   ========================================================================== */
+#wb-controls,
+#wb-stage {
+    display: contents;
+}
+
+#wb-jumpbar,
+.wb-gutter {
+    display: none;
+}
+
+@media (min-width: 1200px) and (min-height: 680px) {
+    body.layout-workbench {
+        --wb-top: 20px;
+        --wb-gap: 16px;
+        --wb-rail-w: 23.5vw;
+        --wb-edge: 1.3vw;
+        /* Collapsed panes keep a strip: the rail's holds the App Settings and
+           shortcut buttons, the control pane's only its edge. */
+        --wb-rail-strip: 40px;
+        --wb-controls-strip: 28px;
+        /* The widths actually laid out (a collapsed pane is its strip).
+           workbench-panes.js sets --wb-rail-w / --wb-controls-w on <body>,
+           clamped to the window so the stage keeps >= 480px. */
+        --wb-rail-col: var(--wb-rail-w);
+        --wb-controls-col: var(--wb-controls-w, 420px);
+        /* Room above the stage for the fixed #top-right-controls cluster
+           (User Guide stacked over Shutdown is ~88px). index.js measures the
+           cluster and overrides this on <body>, so a translated label that
+           wraps still clears; these values are the no-JS fallback. */
+        --wb-stage-clear: 96px;
+        /* Height of the pinned chart: the inline max-height (chart_height,
+           mirrored into --wb-chart-max by init.js) still caps the 62vh. */
+        --wb-chart-h: min(62vh, var(--wb-chart-max, 600px));
+        overflow: hidden;
+    }
+
+    /* The strip is fixed; workbench moves the panes with --wb-top instead of
+       padding the (non-scrolling) page. */
+    body.layout-workbench.strip-open {
+        --wb-top: 76px;
+        padding-top: 0;
+    }
+
+    /* Classic, or the strip switched off: the taller #session-timer widget sits
+       in the top-right cluster, so the stage needs more clearance. */
+    body.layout-workbench:has(#session-timer:not(.hidden)) {
+        --wb-stage-clear: 112px;
+    }
+
+    body.layout-workbench.wb-rail-collapsed {
+        --wb-rail-col: var(--wb-rail-strip);
+    }
+
+    body.layout-workbench.wb-controls-collapsed {
+        --wb-controls-col: var(--wb-controls-strip);
+    }
+
+    body.layout-workbench .top-left {
+        width: var(--wb-rail-col);
+        max-width: var(--wb-rail-col);
+    }
+
+    /* A rail narrower than the default wraps its header instead of
+       overflowing it (at the default width nothing wraps). */
+    body.layout-workbench .top-left .flex-group {
+        flex-wrap: wrap;
+    }
+
+    /* The grid: [gutter | controls | gutter | stage]. The gutters hold the
+       splitters, so <main> starts right after the rail. */
+    body.layout-workbench #main-content:not(.hidden) {
+        position: fixed;
+        top: var(--wb-top);
+        bottom: 0;
+        left: calc(var(--wb-edge) + var(--wb-rail-col));
+        right: var(--wb-edge);
+        width: auto;
+        max-width: none;
+        margin: 0;
+        display: grid;
+        grid-template-columns: var(--wb-gap) var(--wb-controls-col) var(--wb-gap) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        column-gap: 0;
+    }
+
+    body.layout-workbench #wb-gutter-rail { grid-column: 1; grid-row: 1; }
+    body.layout-workbench #wb-controls { grid-column: 2; grid-row: 1; }
+    body.layout-workbench #wb-gutter-controls { grid-column: 3; grid-row: 1; }
+    body.layout-workbench #wb-stage { grid-column: 4; grid-row: 1; }
+
+    /* ── Splitters + collapse toggles ───────────────────────────────────── */
+    body.layout-workbench .wb-gutter {
+        display: block;
+        position: relative;
+        min-height: 0;
+    }
+
+    body.layout-workbench .wb-splitter {
+        position: absolute;
+        top: 36px;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        cursor: col-resize;
+        touch-action: none;
+        border-radius: var(--r-press);
+    }
+
+    /* The hairline is the resting state; hover, focus and a drag thicken it
+       into a grip in the accent. */
+    body.layout-workbench .wb-splitter::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 7px;
+        width: 2px;
+        background: var(--hairline);
+    }
+
+    body.layout-workbench .wb-splitter::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 5px;
+        width: 6px;
+        height: 32px;
+        margin-top: -16px;
+        border-radius: var(--r-press);
+        background: var(--ink-dim);
+        opacity: 0;
+    }
+
+    body.layout-workbench .wb-splitter:hover::before,
+    body.layout-workbench .wb-splitter:focus-visible::before,
+    body.layout-workbench.wb-resizing .wb-splitter.is-dragging::before {
+        left: 6px;
+        width: 4px;
+        background: var(--accent);
+    }
+
+    body.layout-workbench .wb-splitter:hover::after,
+    body.layout-workbench .wb-splitter:focus-visible::after,
+    body.layout-workbench.wb-resizing .wb-splitter.is-dragging::after {
+        opacity: 1;
+        background: var(--accent);
+    }
+
+    body.layout-workbench .wb-splitter:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+    }
+
+    /* While dragging: no text selection, the resize cursor everywhere. */
+    body.layout-workbench.wb-resizing,
+    body.layout-workbench.wb-resizing * {
+        cursor: col-resize !important;
+        user-select: none;
+    }
+
+    body.layout-workbench .wb-pane-toggle {
+        position: absolute;
+        top: 4px;
+        left: 50%;
+        width: 24px;
+        height: 28px;
+        margin: 0 0 0 -12px;
+        padding: 0;
+        min-width: 0;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--r-press);
+        font: 600 14px/1 var(--font-ui);
+    }
+
+    /* The chevron points the way the pane will move. */
+    body.layout-workbench .wb-pane-toggle-icon::before { content: "\2039"; }
+    body.layout-workbench.wb-rail-collapsed #wb-rail-toggle .wb-pane-toggle-icon::before,
+    body.layout-workbench.wb-controls-collapsed #wb-controls-toggle .wb-pane-toggle-icon::before {
+        content: "\203A";
+    }
+
+    @media (forced-colors: active) {
+        body.layout-workbench .wb-splitter::before {
+            background: CanvasText;
+        }
+
+        body.layout-workbench .wb-splitter:hover::before,
+        body.layout-workbench .wb-splitter:focus-visible::before,
+        body.layout-workbench .wb-splitter:hover::after,
+        body.layout-workbench .wb-splitter:focus-visible::after {
+            background: Highlight;
+        }
+
+        body.layout-workbench .wb-splitter:focus-visible {
+            outline: 2px solid Highlight;
+        }
+    }
+
+    /* ── Collapsed rail: a strip with the App Settings / shortcut buttons ── */
+    body.layout-workbench.wb-rail-collapsed .top-left {
+        overflow: hidden;
+    }
+
+    body.layout-workbench.wb-rail-collapsed .top-left .flex-group {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 8px;
+        padding-top: 4px;
+    }
+
+    /* Out of the strip and out of reach (index: inert set by JS), but still
+       laid out, so nothing measuring them reads zero. */
+    body.layout-workbench.wb-rail-collapsed #logo,
+    body.layout-workbench.wb-rail-collapsed #title,
+    body.layout-workbench.wb-rail-collapsed #toggleContainer,
+    body.layout-workbench.wb-rail-collapsed #top-left-scrollable,
+    body.layout-workbench.wb-rail-collapsed .top-right {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    body.layout-workbench.wb-rail-collapsed #logo,
+    body.layout-workbench.wb-rail-collapsed #title,
+    body.layout-workbench.wb-rail-collapsed #toggleContainer,
+    body.layout-workbench.wb-rail-collapsed #top-left-scrollable {
+        position: absolute;
+        left: calc(100% + 8px);
+        top: 0;
+    }
+
+    /* ── Collapsed control pane: an empty strip ─────────────────────────── */
+    body.layout-workbench.wb-controls-collapsed #wb-controls {
+        overflow: hidden;
+        border-left: 1px solid var(--hairline);
+        border-right: 1px solid var(--hairline);
+    }
+
+    /* Keep the sections at their open width, pushed fully past the strip:
+       nothing reflows, and the reading transport's IntersectionObserver sees
+       the inline buttons leave the viewport, so the floating bar takes over. */
+    body.layout-workbench.wb-controls-collapsed #wb-controls > :not(.reading-fab) {
+        visibility: hidden;
+        width: var(--wb-controls-w, 420px);
+        margin-left: calc(var(--wb-controls-strip) + 8px);
+    }
+
+    body.layout-workbench #wb-controls,
+    body.layout-workbench #wb-stage {
+        display: block;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    /* A margin, not padding: the stage's scrollport starts below the
+       top-right buttons, so the sticky chart pins clear of them. */
+    body.layout-workbench #wb-stage {
+        margin-top: var(--wb-stage-clear);
+    }
+
+    /* The pinned chart covers the top of the stage's scrollport, so the
+       scrollport's usable top starts below it: focus navigation (WCAG 2.4.11)
+       and every scrollIntoView (the user guide, revealInPane) land a control
+       BELOW the chart instead of under it. Only while the chart is shown. */
+    body.layout-workbench #wb-stage:has(> #data-display-section:not(.hidden)) {
+        scroll-padding-top: calc(var(--wb-chart-h) + 8px);
+    }
+
+    /* Trailing room so the last section can scroll up to the jump bar; sized
+       by index.js (sizeWorkbenchTail) to exactly what the last section lacks. */
+    body.layout-workbench #wb-controls::after {
+        content: "";
+        display: block;
+        height: var(--wb-controls-tail, 0px);
+    }
+
+    body.layout-workbench #footer {
+        grid-column: 1 / -1;
+        margin: 4px 0;
+    }
+
+    /* Jump bar: one sticky row that scrolls the control pane to a section.
+       It hides nothing, so every shortcut and guide target stays laid out. */
+    body.layout-workbench #wb-jumpbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        padding: 6px 0;
+        background: var(--bg);
+        border-bottom: 1px solid var(--hairline);
+    }
+
+    body.layout-workbench #wb-jumpbar button {
+        font: 600 11px/1 var(--font-label);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        border-radius: var(--r-press);
+        padding: 6px 8px;
+        margin: 0;
+    }
+
+    /* The current item is marked by a border as well as the colour, so it
+       survives forced-colors. */
+    body.layout-workbench #wb-jumpbar button[aria-current="true"] {
+        color: var(--accent);
+        border-color: var(--accent);
+    }
+
+    /* Forced colors replace both of those with system colours, so the current
+       item needs a shape change too: a heavier border and an underline. */
+    @media (forced-colors: active) {
+        body.layout-workbench #wb-jumpbar button[aria-current="true"] {
+            border-width: 3px;
+            font-weight: 700;
+            text-decoration: underline;
+            text-decoration-thickness: 2px;
+            text-underline-offset: 3px;
+        }
+    }
+
+    /* Stage: the chart first and pinned, parameters below, by `order` only —
+       the DOM (and so the reading order) is unchanged. */
+    body.layout-workbench #data-display-section {
+        display: flex;
+        flex-direction: column;
+        margin: 0;
+    }
+
+    body.layout-workbench #data-display-section > * {
+        order: 3;
+    }
+
+    body.layout-workbench #data-display-section > h2,
+    body.layout-workbench #selected-file-display {
+        order: 0;
+    }
+
+    body.layout-workbench #mode-toggle {
+        order: 1;
+    }
+
+    /* The inline max-height (chart_height) still caps the 62vh. Opaque:
+       the parameters scroll underneath it. */
+    body.layout-workbench #chart-container {
+        order: 2;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        flex-shrink: 0;
+        height: var(--wb-chart-h);
+        background: var(--panel-solid);
+        border-bottom: 1px solid var(--hairline);
+    }
+
+    /* The classic hover lift would move the sticky chart under the cursor. */
+    body.layout-workbench #wb-stage > .section:hover {
+        transform: none;
+    }
+
+    /* The calibration coefficients overlay docks at the bottom of the rail
+       instead of covering the stage. */
+    body.layout-workbench .top-right {
+        top: auto !important;
+        bottom: 12px;
+        left: var(--wb-edge);
+        right: auto;
+        width: var(--wb-rail-col);
+        max-width: var(--wb-rail-col) !important;
+        max-height: 40vh;
+        overflow: auto;
+    }
+
+    body.layout-workbench:has(#top-right:not(.hidden)) .top-left {
+        max-height: calc(60vh - var(--wb-top));
+    }
+
+    /* The floating transport centres over the control pane, not the chart. */
+    body.layout-workbench #reading-control-fab.reading-fab,
+    body.layout-workbench #measure-point-fab.reading-fab {
+        left: calc(var(--wb-edge) + var(--wb-rail-col) + var(--wb-gap) + var(--wb-controls-col) / 2);
+        bottom: 36px;
+        /* border-box: the padded, bordered bar must fit inside the pane. */
+        box-sizing: border-box;
+        max-width: calc(var(--wb-controls-col) - 16px);
+    }
+
+    /* Control pane collapsed: the transport docks over the bottom of the
+       stage instead (it is the only way to reach Stop/Pause/Measure). */
+    body.layout-workbench.wb-controls-collapsed #reading-control-fab.reading-fab,
+    body.layout-workbench.wb-controls-collapsed #measure-point-fab.reading-fab {
+        left: calc((var(--wb-edge) + var(--wb-rail-col) + 2 * var(--wb-gap) + var(--wb-controls-col) + 100vw - var(--wb-edge)) / 2);
+        max-width: calc(100vw - 2 * var(--wb-edge) - var(--wb-rail-col) - 2 * var(--wb-gap) - var(--wb-controls-col) - 16px);
+    }
+
+    /* Same trade as the phone-width bar: the live-data action drops to its
+       icon (its aria-label still names it) so the bar fits a 320px pane. */
+    body.layout-workbench #reading-control-fab .reading-fab-live .reading-fab-label,
+    body.layout-workbench #measure-point-fab .reading-fab-live .reading-fab-label {
+        display: none;
+    }
+}
+/* --- END WORKBENCH LAYOUT ---------------------------------------------- */
+
+/* === FILE TABLES: LONG NAMES — Rule.md §2.41 (§2.39 for the row wiring) ====
+   The file / calibration-JSON / report tables query their own scroll box.
+   Wide (>= 520 px) renders exactly as before: the name spans are inline, the
+   second-line date and the narrow date-sort button are display:none. Narrow:
+   whole-row select (the Select button stays the keyboard and screen-reader
+   control but is visually hidden), two-line rows (name / identity chip +
+   modified date), icon-only Delete and Edit, and a middle ellipsis that keeps
+   the name's tail and extension. Tokens only; outside the generated classic
+   layer, so both styles share it. */
+.file-table-container {
+    container: filetable / inline-size;
+}
+
+.file-mtime-inline,
+.table .sort-date-narrow,
+.file-pair-warn {
+    display: none;
+}
+
+/* Search highlight: built from DOM text nodes by layoutFileTable(). */
+.file-name-match {
+    background: var(--warn-wash);
+    color: inherit;
+    border-radius: 2px;
+    box-shadow: inset 0 -2px 0 var(--warn);
+}
+
+@container filetable (width < 520px) {
+    .table thead th:nth-child(2),
+    .table td.file-mtime {
+        display: none;
+    }
+
+    .table thead th:first-child {
+        white-space: nowrap;
+    }
+
+    .table thead th:first-child > .sort-btn {
+        width: auto;
+    }
+
+    .table .sort-date-narrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        margin-left: 8px;
+    }
+
+    .table td.file-name-cell {
+        width: 100%;
+        max-width: 0;
+    }
+
+    .table .file-name {
+        display: flex;
+        min-width: 0;
+        white-space: nowrap;
+    }
+
+    .table .fn-head {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .table .fn-tail {
+        flex: none;
+    }
+
+    .table .file-name-cell .file-identity {
+        margin-left: 0;
+        margin-top: 3px;
+    }
+
+    .table .file-mtime-inline {
+        display: inline-block;
+        margin-left: 6px;
+        margin-top: 3px;
+        font-size: 0.78em;
+        color: var(--ink-muted);
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    .table tr[data-file] {
+        cursor: pointer;
+    }
+
+    /* A row that cannot pair says why: its Select is hidden here. */
+    .table .file-pair-warn {
+        display: inline-block;
+        margin-left: 6px;
+        margin-top: 3px;
+        padding: 0 5px;
+        border-radius: var(--r-press);
+        background: var(--warn-wash);
+        color: var(--warn);
+        font-size: 0.8em;
+        line-height: 1.4;
+        vertical-align: middle;
+        cursor: help;
+    }
+
+    .table tr[data-file]:has(button[data-row-action="select"]:disabled) .file-name {
+        color: var(--ink-muted);
+    }
+
+    .table tr[data-file]:has(button[data-row-action="select"]:disabled) {
+        cursor: not-allowed;
+    }
+
+    .table tr[data-file]:not(.selected):hover {
+        background-color: var(--well);
+    }
+
+    /* The visually hidden Select button still takes focus: the row shows it. */
+    .table tr[data-file]:has(button[data-row-action="select"]:focus-visible) {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: -2px;
+    }
+
+    .table td.row-act {
+        width: 1%;
+        white-space: nowrap;
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+
+    .table td.row-act-select {
+        width: 0;
+        padding: 0;
+    }
+
+    .table td.row-act-select > button,
+    .table td.row-act .row-btn-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .table td.row-act > button {
+        min-width: 32px;
+        min-height: 32px;
+        padding: 4px 6px;
+    }
+}
+
+@media (forced-colors: active) {
+    .file-name-match {
+        forced-color-adjust: none;
+        background: Mark;
+        color: MarkText;
+        box-shadow: none;
+    }
+
+    .table tr[data-file]:has(button[data-row-action="select"]:focus-visible) {
+        outline-color: Highlight;
+    }
+
+    .table .file-pair-warn {
+        forced-color-adjust: none;
+        background: Canvas;
+        color: CanvasText;
+        border: 1px solid CanvasText;
+    }
+}
+/* --- END FILE TABLES: LONG NAMES ---------------------------------------- */
+
+/* ==========================================================================
    VIRTUAL CONTROLLER (#device-control-section) — the device's keypad, on screen.
 
    Built entirely from tokens, so it follows whichever visual style is on without
@@ -6676,6 +7293,8 @@ body.dark #run-script-btn:enabled {
 body.ui-classic {
     --bg: #f3f4f6;
     --panel: rgba(255, 255, 255, 0.8);
+    /* --panel composited over --bg: what a translucent card reads as. */
+    --panel-solid: #fdfdfd;
     --well: rgba(255, 255, 255, 0.8);
     --hairline: #e5e7eb;
     --hairline-soft: #e5e7eb;
@@ -6739,6 +7358,7 @@ body.ui-classic {
 body.ui-classic.dark {
     --bg: #111827;
     --panel: rgba(31, 41, 55, 0.8);
+    --panel-solid: #1c2634;
     --well: rgba(31, 41, 55, 0.8);
     --hairline: #374151;
     --hairline-soft: #374151;

@@ -548,6 +548,9 @@ function syncConcenUnitDropdown() {
 if (typeof USER_SETTINGS !== 'undefined') {
     const _chartEl = document.getElementById('chart-container');
     if (_chartEl) _chartEl.style.maxHeight = (USER_SETTINGS.chart_height || 600) + 'px';
+    // The Workbench pinned chart and the stage's scroll-padding read the same
+    // cap as a CSS variable (Rule.md §2.41).
+    document.documentElement.style.setProperty('--wb-chart-max', (USER_SETTINGS.chart_height || 600) + 'px');
     const _normEl = document.getElementById('normalize-mode');
     if (_normEl && USER_SETTINGS.default_normalize) _normEl.checked = true;
     const _splitEl = document.getElementById('split-source');
@@ -666,8 +669,14 @@ const SETTINGS_DEFAULTS = {
     keyboard_shortcuts_enabled: true,
     device_control_enabled: true,
     device_link_enabled: true,
+    device_autorange_autosave: true,
     device_state_poll_ms: 1500,
     ui_style: 'instrument',
+    ui_layout: 'stacked',
+    workbench_controls_width: 420,
+    workbench_rail_width: null,
+    workbench_rail_collapsed: false,
+    workbench_controls_collapsed: false,
     merge_directory_picker: false,
     disable_popups: false,
     default_concentration_unit: 'ng/µL',
@@ -736,6 +745,14 @@ function _buildSettingsHTML(s, folders, aiStats) {
             ${row(t('settings.ui_style', 'Interface style'), t('settings.ui_style.help', 'Switch between the current instrument look and the previous one'), sel('swal-ui-style',
                 `<option value="instrument" ${(s.ui_style||'instrument')==='instrument'?'selected':''}>${t('settings.ui_style.instrument', 'Instrument')}</option>
                  <option value="classic"    ${s.ui_style==='classic'?'selected':''}>${t('settings.ui_style.classic', 'Classic')}</option>`))}
+            ${row(t('settings.ui_layout', 'Layout'), `${t('settings.ui_layout.help', 'Stacked scrolls one long page; Workbench keeps the controls and the chart side by side on wide windows')}<br>${t('settings.ui_layout.narrow_note', 'Workbench needs a window at least 1200 px wide and 680 px tall; smaller windows use Stacked')}`, sel('swal-ui-layout',
+                `<option value="stacked"   ${(s.ui_layout||'stacked')==='stacked'?'selected':''}>${t('settings.ui_layout.stacked', 'Stacked')}</option>
+                 <option value="workbench" ${s.ui_layout==='workbench'?'selected':''}>${t('settings.ui_layout.workbench', 'Workbench')}</option>`))}
+            <div class="sm-row">
+                <span class="sm-label">${t('settings.wb_reset_panes', 'Workbench panes')}</span>
+                <span class="sm-help">${t('settings.wb_reset_panes.help', 'Drag the dividers between the panels to resize them. This restores the default widths and shows both panels.')}</span>
+                <button type="button" id="swal-wb-reset-panes" class="utility-btn" onclick="_wbResetPanesFromSettings(this)">${t('settings.wb_reset_panes.button', 'Reset pane sizes')}</button>
+            </div>
             ${rowCheck(t('settings.disable_popups', 'Disable popups'), 'swal-disable-popups', s.disable_popups)}
             ${rowCheck(t('settings.keyboard_shortcuts', 'Enable keyboard shortcuts (Alt + key, ?)'), 'swal-keyboard-shortcuts', s.keyboard_shortcuts_enabled !== false)}
             ${row(t('settings.time_format', 'Date / time format'), t('settings.time_format.help', 'Used for file modified-date tags'), sel('swal-time-format',
@@ -807,6 +824,7 @@ function _buildSettingsHTML(s, folders, aiStats) {
                 ${rowCheck(t('settings.session_strip', 'Show the session strip while reading'), 'swal-session-strip', s.session_strip_enabled !== false)}
                 ${rowCheck(t('settings.device_control', 'Show the Device Controller panel'), 'swal-device-control', s.device_control_enabled !== false)}
                 ${rowCheck(t('settings.device_link', 'Connect to the device when the panel is open'), 'swal-device-link', s.device_link_enabled !== false)}
+                ${rowCheck(t('settings.device_autorange_autosave', 'Save auto-ranged gain and integration time to the device'), 'swal-device-autorange-autosave', s.device_autorange_autosave !== false)}
                 ${row(t('settings.device_poll', 'Device Controller refresh'), 'ms (500-10000)', num('swal-device-poll', 500, s.device_state_poll_ms ?? 1500))}
             </div>
         </div>
@@ -917,11 +935,34 @@ function _buildSettingsHTML(s, folders, aiStats) {
     </div>`;
 }
 
+/* App Settings → "Reset pane sizes" (Rule.md §2.41). The pane sizes are set
+   by dragging the splitters, so the modal offers a reset, not a px field. */
+function _wbResetPanesFromSettings(btn) {
+    const defaults = {
+        workbench_controls_width: SETTINGS_DEFAULTS.workbench_controls_width,
+        workbench_rail_width: SETTINGS_DEFAULTS.workbench_rail_width,
+        workbench_rail_collapsed: false,
+        workbench_controls_collapsed: false,
+    };
+    if (typeof resetWorkbenchPanes === 'function') {
+        resetWorkbenchPanes();
+    } else {
+        Object.assign(USER_SETTINGS, defaults);
+        fetch('/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(defaults),
+        }).catch(() => {});
+    }
+    if (btn) btn.textContent = t('settings.wb_reset_panes.done', 'Pane sizes reset');
+}
+
 function _readSettingsForm() {
     return {
         theme: document.getElementById('swal-theme').value,
         ui_language: document.getElementById('swal-ui-language').value,
         ui_style: document.getElementById('swal-ui-style').value,
+        ui_layout: document.getElementById('swal-ui-layout').value,
         time_tag_format: document.getElementById('swal-time-format').value,
         file_table_height: Math.max(80, parseInt(document.getElementById('swal-table-height').value, 10) || 240),
         file_sort_order: document.getElementById('swal-file-sort').value,
@@ -954,6 +995,7 @@ function _readSettingsForm() {
         session_strip_enabled: document.getElementById('swal-session-strip').checked,
         device_control_enabled: document.getElementById('swal-device-control').checked,
         device_link_enabled: document.getElementById('swal-device-link').checked,
+        device_autorange_autosave: document.getElementById('swal-device-autorange-autosave').checked,
         device_state_poll_ms: parseInt(document.getElementById('swal-device-poll').value, 10) || 1500,
         merge_directory_picker: document.getElementById('swal-merge-picker').checked,
         disable_popups: document.getElementById('swal-disable-popups').checked,
@@ -975,6 +1017,7 @@ function _fillSettingsForm(s) {
     document.getElementById('swal-theme').value = s.theme;
     document.getElementById('swal-ui-language').value = s.ui_language || 'en';
     document.getElementById('swal-ui-style').value = s.ui_style || 'instrument';
+    document.getElementById('swal-ui-layout').value = s.ui_layout || 'stacked';
     document.getElementById('swal-time-format').value = s.time_tag_format || 'iso';
     document.getElementById('swal-table-height').value = s.file_table_height || 240;
     document.getElementById('swal-file-sort').value = s.file_sort_order || 'date_desc';
@@ -1014,6 +1057,7 @@ function _fillSettingsForm(s) {
     document.getElementById('swal-session-strip').checked = s.session_strip_enabled !== false;
     document.getElementById('swal-device-control').checked = s.device_control_enabled !== false;
     document.getElementById('swal-device-link').checked = s.device_link_enabled !== false;
+    document.getElementById('swal-device-autorange-autosave').checked = s.device_autorange_autosave !== false;
     document.getElementById('swal-device-poll').value = s.device_state_poll_ms ?? 1500;
     document.getElementById('swal-merge-picker').checked = !!s.merge_directory_picker;
     document.getElementById('swal-disable-popups').checked = !!s.disable_popups;
@@ -1056,6 +1100,7 @@ document.getElementById('settingsBtn').addEventListener('click', async function 
 
     const prevUiLang = s.ui_language || 'en';
     const prevUiStyle = s.ui_style || 'instrument';
+    const prevUiLayout = s.ui_layout || 'stacked';
     const prevChartStyles = (typeof CHART_STYLE_KEYS !== 'undefined')
         ? JSON.stringify(CHART_STYLE_KEYS.map((k) => s[k])) : null;
     const { value: formValues, isConfirmed } = await Swal.fire({
@@ -1118,6 +1163,14 @@ document.getElementById('settingsBtn').addEventListener('click', async function 
         return;
     }
 
+    // The layout is applied the same way (Rule.md §2.41): `layout-workbench`
+    // is stamped on <body> by the server render, so the page never paints the
+    // other layout first.
+    if ((formValues.ui_layout || 'stacked') !== prevUiLayout) {
+        window.location.reload();
+        return;
+    }
+
     // Apply "Disable popups" by mirroring it onto the hidden #no-swal-checkbox
     // that the rest of the app reads via getBtnChecked("no-swal-checkbox").
     const noSwalEl = document.getElementById('no-swal-checkbox');
@@ -1147,6 +1200,7 @@ document.getElementById('settingsBtn').addEventListener('click', async function 
     // Apply chart height
     const chartEl = document.getElementById('chart-container');
     if (chartEl) chartEl.style.maxHeight = (formValues.chart_height || 600) + 'px';
+    document.documentElement.style.setProperty('--wb-chart-max', (formValues.chart_height || 600) + 'px');
 
     // Apply normalize (live; does not retrigger a plot redraw on its own)
     const normEl = document.getElementById('normalize-mode');
@@ -1277,9 +1331,7 @@ function checkForUpdate(silent = true) {
         .then(data => {
             if (!data || data.status !== 'success') {
                 if (!silent) {
-                    Swal.fire('Update check failed',
-                        (data && data.message) || 'Could not reach the update server.',
-                        'warning');
+                    Swal.fire({ title: 'Update check failed', text: (data && data.message) || 'Could not reach the update server.', icon: 'warning' });
                 }
                 return false;
             }
@@ -1362,7 +1414,7 @@ function _postDataRoot(body, statusEl) {
             if (!ok || !d || d.status !== 'success') {
                 const msg = (d && d.message) || 'Could not change the data folder.';
                 if (statusEl && statusEl.isConnected) statusEl.textContent = msg;
-                else Swal.fire('Could not change the data folder', msg, 'error');
+                else Swal.fire({ title: 'Could not change the data folder', text: msg, icon: 'error' });
                 return false;
             }
             Swal.close();
@@ -1414,8 +1466,7 @@ function _commitDataRoot(body) {
                 return;
             }
             const d = await r.json().catch(() => null);
-            Swal.fire('Could not change the data folder',
-                (d && d.message) || 'Please try again.', 'error');
+            Swal.fire({ title: 'Could not change the data folder', text: (d && d.message) || 'Please try again.', icon: 'error' });
         })
         .catch(() => Swal.fire('Error', 'Could not reach the server.', 'error'));
 }
@@ -1688,7 +1739,7 @@ function _applyUpdate() {
                                         .catch(() => { window.location.href = '/goodbye'; });
                                 }
                                 if (evt.error) {
-                                    Swal.fire('Update failed', evt.label, 'error');
+                                    Swal.fire({ title: 'Update failed', text: evt.label, icon: 'error' });
                                 }
                             } catch (_) {}
                         });
@@ -1696,12 +1747,12 @@ function _applyUpdate() {
                     }).catch(err => {
                         // A mid-stream network drop otherwise rejects silently
                         // and leaves the progress modal frozen.
-                        Swal.fire('Update failed', String(err), 'error');
+                        Swal.fire({ title: 'Update failed', text: String(err), icon: 'error' });
                     });
                 }
                 readChunk();
             }).catch(err => {
-                Swal.fire('Update failed', String(err), 'error');
+                Swal.fire({ title: 'Update failed', text: String(err), icon: 'error' });
             });
         },
     });

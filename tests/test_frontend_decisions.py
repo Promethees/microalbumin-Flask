@@ -326,9 +326,12 @@ def test_editor_select_options_and_meas_unit_use_the_raw_value():
 
 
 def test_renamed_file_handlers_quote_the_name_as_a_js_string():
+    # Superseded (Rule.md §2.39): rows no longer carry inline handlers at all.
+    # A rename rewrites the row's data-file; the delegated listener reads it.
     src = _src('edit-file.js')
     assert "selectFile('${newFileName}'" not in src
-    assert 'JSON.stringify(newFileName)' in src
+    assert ".attr('onclick'" not in src
+    assert "row.attr('data-file', newFileName);" in src
 
 
 def test_dark_hover_text_on_the_accent_wash_uses_ink():

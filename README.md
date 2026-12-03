@@ -209,6 +209,12 @@ itself at power-on when its saved setting overflows.
 **Full Display** toggles `maxRate` (maximum reaction velocity), `Linear` (average speed
 along the reaction stage) and `Sat` (value at saturation).
 
+**Workbench layout** (App Settings → General → *Layout*): on a window at least 1200 × 680 px,
+the controls and the chart sit side by side, each scrolling on its own, with the chart pinned at
+the top so it stays in view while you start a run, press *Measure now* or change a parameter.
+Drag the dividers to resize the side panel and the control panel, or hide either one with its
+‹ button to give the chart the room. The default *Stacked* layout is unchanged, and smaller windows always use it.
+
 ### Calibration
 
 Regression runs **server-side** in `src/math_ops.py`. In `calibrate` mode:

@@ -31,6 +31,10 @@ function updatePlot(data, XColumn = "Timestamp", YColumn = "Value") {
     const chartContainer = document.getElementById('chart-container');
     const containerScrollPosition = chartContainer.scrollTop;
     const windowScrollPosition = window.scrollY;
+    // Workbench (Rule.md §2.41): the stage pane scrolls, not the window.
+    // A no-op in stacked, where #wb-stage is display: contents.
+    const wbStage = document.getElementById('wb-stage');
+    const stageScrollPosition = wbStage ? wbStage.scrollTop : 0;
 
     destroyCharts();
     while (chartContainer.firstChild) {
@@ -40,6 +44,7 @@ function updatePlot(data, XColumn = "Timestamp", YColumn = "Value") {
     // Immediate partial restoration to minimize jump
     chartContainer.scrollTop = containerScrollPosition;
     window.scrollTo(0, windowScrollPosition);
+    if (wbStage) wbStage.scrollTop = stageScrollPosition;
 
     // Clean and sort data
     const rawData = data;
@@ -62,6 +67,7 @@ function updatePlot(data, XColumn = "Timestamp", YColumn = "Value") {
     requestAnimationFrame(() => {
         chartContainer.scrollTop = containerScrollPosition;
         window.scrollTo(0, windowScrollPosition);
+        if (wbStage) wbStage.scrollTop = stageScrollPosition;
     });
 
     if (AppState.currentMeasurementMode === "calibrate") {
@@ -288,7 +294,7 @@ function createChartSection({
                            <input type="hidden" id="con-value-read-source-${index}" value="${_attr(metaConcentration)}">`
                         : `<input type="number" id="con-value-read-source-${index}"
                         value="${previousValue}"
-                        onchange="handleConValueReadChange('${canvasId}', ${index}, '${_esc(unit)}')"
+                        data-con-read-canvas="${_attr(canvasId)}" data-con-read-index="${index}" data-con-read-unit="${_attr(unit)}"
                         oninput="adjustInputWidth(this)"
                         onblur="saveConcentrationValue(${index})"
                         min=0 style="width: ${Math.max(7, previousValue.length + 2)}ch;"> </input>`} ${_escHtml(concenUnit)}
@@ -1320,3 +1326,13 @@ function resetDataDisplayDefaults() {
     setCollapsed("export-coef-collapse", "export-coef-chevron", true);
     setCollapsed("report-collapse", "report-chevron", false);
 }
+
+// The concentration-read inputs carry their canvas / source / unit in data
+// attributes (the unit comes from the CSV), read by one delegated listener —
+// never interpolated into an inline handler (Rule.md §2.39).
+document.addEventListener('change', (e) => {
+    const inp = e.target.closest ? e.target.closest('input[data-con-read-canvas]') : null;
+    if (!inp) return;
+    handleConValueReadChange(inp.getAttribute('data-con-read-canvas'),
+        Number(inp.getAttribute('data-con-read-index')), inp.getAttribute('data-con-read-unit'));
+});

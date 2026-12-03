@@ -828,16 +828,23 @@ vm.runInContext(HELPERS + '\n' + algo + lifecycle + FN('report.js', '_fullPointT
     const html = container.children.map(c => c.innerHTML).join('\n');
     const unhtml = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const attrs = [...html.matchAll(/data-(?:filename|item|path)="([^"]*)"/g)].map(m => unhtml(m[1]));
-    // Run every inline handler that names a function taking the filename.
+    // Filename-bearing controls carry data-report-act + data-report-file and
+    // go through one delegated listener (Rule.md §2.39); drive it per control.
     const calls = [];
-    const hctx = { calls };
-    for (const fn of ['addPointTimePoint', 'updateReportWindowSize', 'updateReportDerivedQuantity', 'updatePointPreview', 'removePointTimePoint', 'toggleItemCardOpacity', 'deleteReportItem', 'toggleMetricDisplayArea'])
-        hctx[fn] = (...a) => calls.push([fn, ...a.filter(x => typeof x === 'string')]);
-    vm.createContext(hctx);
+    for (const fn of ['addPointTimePoint', 'updateReportWindowSize', 'updateReportDerivedQuantity', 'updatePointPreview', 'removePointTimePoint', 'updateReportPreview'])
+        ctx[fn] = (...a) => calls.push([fn, ...a.filter(x => typeof x === 'string')]);
+    vm.runInContext(FN('report.js', '_reportActEvent'), ctx);
     let handlerErrors = 0;
+    for (const m of html.matchAll(/data-report-act="([^"]*)" data-report-file="([^"]*)"/g)) {
+        const el = { value: '5', checked: true, getAttribute: k => k === 'data-report-act' ? m[1] : k === 'data-report-file' ? unhtml(m[2]) : '1' };
+        for (const type of ['click', 'change']) {
+            try { ctx._reportActEvent({ type, target: { closest: () => el } }); }
+            catch (e) { handlerErrors++; console.error(String(e)); }
+        }
+    }
+    // No inline handler may carry the file name any more.
     for (const m of html.matchAll(/on(?:click|change)="([^"]*)"/g)) {
-        try { vm.runInContext(`(function(){ ${unhtml(m[1])} }).call({ value: '5', checked: true })`, hctx); }
-        catch (e) { if (!/moveCard/.test(String(e))) { handlerErrors++; console.error(String(e), m[1]); } }
+        if (unhtml(m[1]).includes(name)) handlerErrors++;
     }
     OUT({ html, attrs, calls, handlerErrors });
 })();
@@ -1143,3 +1150,26 @@ def test_settings_save_overlays_only_the_saved_keys():
     src = (REPO / 'static' / 'script' / 'init.js').read_text(encoding='utf-8')
     assert 'Object.assign(USER_SETTINGS, formValues, (saved && saved.settings)' not in src
     assert 'Object.keys(formValues).forEach' in src
+
+
+# "View live data" rides along in both floating transports, so the live CSV can
+# still be opened once the inline #go-to-btn has scrolled out of view.
+@pytest.mark.parametrize('fab_id, live_id, stop_id', [
+    ('reading-control-fab', 'reading-fab-live', 'reading-fab-stop'),
+    ('measure-point-fab', 'measure-fab-live', 'measure-fab-stop'),
+])
+def test_floating_transports_carry_view_live_data(fab_id, live_id, stop_id):
+    html = (REPO / 'templates' / 'index.html').read_text(encoding='utf-8')
+    start = html.index(f'id="{fab_id}"')
+    bar = html[start:html.index('</div>', start)]
+    m = re.search(rf'<button id="{live_id}"[^>]*>', bar)
+    assert m, f'{live_id} missing from #{fab_id}'
+    tag = m.group(0)
+    # Same action as the inline button, same i18n keys (no new strings).
+    assert 'onclick="browseSavingLocation(false, this)"' in tag
+    assert 'data-i18n-aria="cdc.view_live_data"' in tag
+    assert 'data-i18n-hint="hint.view_live_data"' in tag
+    assert 'reading-fab-danger' not in tag and 'reading-fab-go' not in tag
+    # Label in its own span so applyTranslations() never erases the icon.
+    assert '<span class="reading-fab-label" data-i18n="cdc.view_live_data">' in bar
+    assert bar.index(f'id="{live_id}"') < bar.index(f'id="{stop_id}"')

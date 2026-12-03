@@ -8,6 +8,7 @@ import state
 import live_stream
 import device_link
 import device_config
+import user_settings
 from script_monitor import check_log_for_errors, check_log_for_session_start, check_log_for_end_reason
 from file_path import is_reserved_data_folder_name, RESERVED_ARCHIVE_FOLDER
 from validators import validate_json
@@ -535,6 +536,37 @@ def device_sensor_settings_save():
     return _save_setting_response(device_config.write_sensor_settings, settings)
 
 
+def _save_sensor_settings_in_place():
+    """Write the running gain/itime into configuration.json WITHOUT a restart.
+
+    The device holds its auto-reload off around the write (HOLDRELOAD:), so the
+    file catches up with the setting already in force and the board — and the
+    blank it just took — carry on. Returns (saved, error): the settings written,
+    or None and why not. Never falls back to a restarting write: a caller saving
+    on the operator's behalf must not cost them the blank they did not ask to
+    lose. Firmware without the command answers "no restart-free save" and the
+    panel's own Save is still there.
+    """
+    root = device_config.find_device_root()
+    if root is None:
+        return None, 'No CIRCUITPY drive mounted'
+    try:
+        if not device_link.link.hold_reload():
+            return None, "This device's firmware cannot be saved to without a restart"
+        settings = device_link.link.sensor_config()
+    except device_link.DeviceLinkError as e:
+        return None, str(e)
+    if not settings:
+        return None, "This device's firmware cannot report its sensor settings"
+    try:
+        device_config.write_sensor_settings(root, settings)
+    except device_config.DeviceConfigError as e:
+        return None, str(e)
+    # No release: the hold lapses by itself (RELOAD_HOLD_SECONDS), which also
+    # covers the metadata the host OS writes to the volume a moment later.
+    return settings, None
+
+
 @hardware_bp.route('/device/sensor-settings/auto', methods=['POST'])
 def device_sensor_settings_auto():
     """Have the device pick its own gain and integration time (AUTORANGE).
@@ -551,11 +583,40 @@ def device_sensor_settings_auto():
         result = device_link.link.auto_range()
     except device_link.DeviceLinkError as e:
         return jsonify({'status': 'failure', 'message': str(e)}), 502
-    # No follow-up SENSCFG? / STATE? here: straight after the ACK the device is
-    # taking its blank — 2.5 s a sensor, 10 s on four channels — and would not
-    # answer inside REPLY_TIMEOUT. The panel's poll picks the new settings up
-    # once it is done, from the gains/itimes every STATE carries.
-    return jsonify({'status': 'success', 'fill': result['fill'], 'on': result['on']})
+    body = {'status': 'success', 'fill': result['fill'], 'on': result['on'],
+            'saved': None, 'save_error': None}
+    # Straight after the ACK the device is taking its blank (2.5 s a sensor), so
+    # the save's first command waits that out on HOLDRELOAD_TIMEOUT.
+    if user_settings.load().get('device_autorange_autosave', True):
+        body['saved'], body['save_error'] = _save_sensor_settings_in_place()
+    return jsonify(body)
+
+
+@hardware_bp.route('/device/sensor-settings/save-boot-range', methods=['POST'])
+def device_sensor_settings_save_boot_range():
+    """Save what the device auto-ranged to at power-on (STATE arboot=1).
+
+    The device ranged by itself because the configured setting overflowed, and
+    cannot write the file it read that setting from. This is the host doing it
+    for the operator — only while arboot says the running setting is still the
+    device's own pick (any keypad or host change since clears it), and only
+    when the operator has auto-save on. Restart-free, like the save after Auto.
+    """
+    if _session_is_running():
+        return _controller_busy_response()
+    if not user_settings.load().get('device_autorange_autosave', True):
+        return jsonify({'status': 'failure', 'message': 'Auto-save is off'}), 409
+    try:
+        state_now = device_link.link.state()
+    except device_link.DeviceLinkError as e:
+        return jsonify({'status': 'failure', 'message': str(e)}), 502
+    if state_now.get('arboot') != 1:
+        return jsonify({'status': 'failure',
+                        'message': 'The device is not running a power-on auto range'}), 409
+    saved, error = _save_sensor_settings_in_place()
+    if error:
+        return jsonify({'status': 'failure', 'message': error}), 502
+    return jsonify({'status': 'success', 'saved': saved})
 
 
 @hardware_bp.route('/device/config/saved', methods=['GET'])
